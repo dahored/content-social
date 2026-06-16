@@ -6,7 +6,6 @@
 
 export type SlotRole =
   | "title"
-  | "subtitle"
   | "body"
   | "quote"
   | "list-item"

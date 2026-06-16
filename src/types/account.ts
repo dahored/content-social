@@ -1,4 +1,4 @@
-import type { BrandColors, BrandFonts, LogoPosition } from "./brand";
+import type { BrandColors, BrandFonts, LogoPosition, WatermarkMode } from "./brand";
 
 export interface AccountBrandingOverride {
   colors?: Partial<BrandColors>;
@@ -41,5 +41,10 @@ export interface EffectiveBranding {
   logoHeightDark?: number;
   logoPositionLight?: LogoPosition;
   logoHeightLight?: number;
+  watermarkMode?: WatermarkMode;
+  watermarkText?: string;
+  watermarkTextColor?: string;
+  watermarkTextColorDark?: string;
+  watermarkTextColorLight?: string;
   styleKeywords: string[];
 }

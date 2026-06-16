@@ -1,14 +1,34 @@
 export interface BrandColors {
-  primary: string;
-  secondary: string;
-  accent: string;
-  background: string;
-  surface: string;
+  // main base
+  background: string;           // slide background
+  title: string;                // title / label text color
+  body: string;                 // main body text color
+  accent: string;               // accent word color (highlights in body text)
+
+  // extras — panels, CTAs, grid items
+  backgroundExtra: string;      // background for CTAs, grid, list
+  titleExtra: string;           // title color for CTAs, grid, list
+  bodyExtra: string;            // body text color for CTAs, grid, list
+
+  backgroundExtraAlt: string;   // alternate background for CTAs, grid, list
+  titleExtraAlt: string;        // alt title color for CTAs, grid, list
+  bodyExtraAlt: string;         // alt body text for CTAs, grid, list
+
+  // accessories / decoration
+  accesoriesOrDecorations: string;  // shapes, dots, borders — NEVER text
+  glowOrShadows: string;            // glow / shadow effects
 }
 
 export interface BrandFonts {
   heading: string;
   body: string;
+  extra?: string; // CTAs, pills, grids, list items
+  headingWeight?: string;
+  headingItalic?: boolean;
+  bodyWeight?: string;
+  bodyItalic?: boolean;
+  extraWeight?: string;
+  extraItalic?: boolean;
 }
 
 export interface CustomFont {
@@ -17,6 +37,7 @@ export interface CustomFont {
 }
 
 export type LogoPosition = "bottom-left" | "bottom-center" | "bottom-right";
+export type WatermarkMode = "logo" | "text" | "none";
 
 export interface BrandConfig {
   name: string;
@@ -36,6 +57,11 @@ export interface BrandConfig {
   logoHeightDark?: number;
   logoPositionLight?: LogoPosition;
   logoHeightLight?: number;
+  watermarkMode?: WatermarkMode;        // "logo" | "text" | "none" — default "logo"
+  watermarkText?: string;               // used when watermarkMode === "text"
+  watermarkTextColor?: string;          // default theme text color
+  watermarkTextColorDark?: string;      // dark theme text color
+  watermarkTextColorLight?: string;     // light theme text color
   styleKeywords: string[];
   createdAt: string;
   updatedAt: string;
@@ -60,6 +86,11 @@ export interface Brand {
   logoHeightDark?: number;
   logoPositionLight?: LogoPosition;
   logoHeightLight?: number;
+  watermarkMode?: WatermarkMode;
+  watermarkText?: string;
+  watermarkTextColor?: string;
+  watermarkTextColorDark?: string;
+  watermarkTextColorLight?: string;
   styleKeywords: string[];
   createdAt: string;
   updatedAt: string;
@@ -72,11 +103,18 @@ export interface BrandsData {
 export const DEFAULT_BRAND: BrandConfig = {
   name: "",
   colors: {
-    primary: "#1a1a2e",
-    secondary: "#16213e",
+    background: "#1a1a2e",
+    title: "#ffffff",
+    body: "#ffffff",
     accent: "#7f22fe",
-    background: "#ffffff",
-    surface: "#f5f5f5",
+    backgroundExtra: "#16213e",
+    titleExtra: "#ffffff",
+    bodyExtra: "#e0e0e0",
+    backgroundExtraAlt: "#e8e8e8",
+    titleExtraAlt: "#1a1a2e",
+    bodyExtraAlt: "#1a1a2e",
+    accesoriesOrDecorations: "#16213e",
+    glowOrShadows: "#7f22fe",
   },
   fonts: {
     heading: "Inter",
