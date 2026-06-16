@@ -5,11 +5,18 @@ import type { Brand, BrandsData, BrandColors, BrandFonts } from "@/types/brand";
 const FILE = "brands.json";
 
 const DEFAULT_COLORS: BrandColors = {
-  primary: "#1a1a2e",
-  secondary: "#16213e",
+  background: "#1a1a2e",
+  title: "#ffffff",
+  body: "#ffffff",
   accent: "#7f22fe",
-  background: "#ffffff",
-  surface: "#f5f5f5",
+  backgroundExtra: "#16213e",
+  titleExtra: "#ffffff",
+  bodyExtra: "#e0e0e0",
+  backgroundExtraAlt: "#e8e8e8",
+  titleExtraAlt: "#1a1a2e",
+  bodyExtraAlt: "#1a1a2e",
+  accesoriesOrDecorations: "#16213e",
+  glowOrShadows: "#7f22fe",
 };
 
 const DEFAULT_FONTS: BrandFonts = {

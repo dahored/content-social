@@ -40,11 +40,18 @@ const STYLE_LABEL_KEYS: Record<StyleKeyword, `styleKeyword${Capitalize<StyleKeyw
 const DEFAULT_BRAND_DRAFT = {
   name: "",
   colors: {
-    primary: "#1a1a2e",
-    secondary: "#16213e",
+    background: "#1a1a2e",
+    title: "#ffffff",
+    body: "#ffffff",
     accent: "#7f22fe",
-    background: "#ffffff",
-    surface: "#f5f5f5",
+    backgroundExtra: "#16213e",
+    titleExtra: "#ffffff",
+    bodyExtra: "#e0e0e0",
+    backgroundExtraAlt: "#e8e8e8",
+    titleExtraAlt: "#1a1a2e",
+    bodyExtraAlt: "#1a1a2e",
+    accesoriesOrDecorations: "#16213e",
+    glowOrShadows: "#7f22fe",
   },
   fonts: { heading: "Inter", body: "Inter" },
   logoPath: null as string | null,
@@ -72,7 +79,7 @@ export function BrandSetup({ open, onComplete, brandId, initialBrand }: BrandSet
       if (initialBrand) {
         setDraft({
           name: initialBrand.name,
-          colors: { ...initialBrand.colors },
+          colors: { ...DEFAULT_BRAND_DRAFT.colors, ...initialBrand.colors },
           fonts: { ...initialBrand.fonts },
           logoPath: initialBrand.logoPath,
           styleKeywords: [...initialBrand.styleKeywords],
@@ -175,17 +182,31 @@ export function BrandSetup({ open, onComplete, brandId, initialBrand }: BrandSet
           )}
 
           {step === 1 && (
-            <div className="space-y-3">
-              <ColorPicker label={t("primaryColor")} value={draft.colors.primary}
-                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, primary: v } })} />
-              <ColorPicker label={t("secondaryColor")} value={draft.colors.secondary}
-                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, secondary: v } })} />
+            <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+              <ColorPicker label={t("primaryColor")} value={draft.colors.background}
+                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, background: v } })} />
+              <ColorPicker label={t("backgroundColor")} value={draft.colors.body}
+                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, body: v } })} />
+              <ColorPicker label={t("headingColor")} value={draft.colors.title}
+                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, title: v } })} />
               <ColorPicker label={t("accentColor")} value={draft.colors.accent}
                 onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, accent: v } })} />
-              <ColorPicker label={t("backgroundColor")} value={draft.colors.background}
-                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, background: v } })} />
-              <ColorPicker label={t("surfaceColor")} value={draft.colors.surface}
-                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, surface: v } })} />
+              <ColorPicker label={t("surfaceColor")} value={draft.colors.backgroundExtra}
+                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, backgroundExtra: v } })} />
+              <ColorPicker label={t("titleExtraColor")} value={draft.colors.titleExtra}
+                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, titleExtra: v } })} />
+              <ColorPicker label={t("itemTextColor")} value={draft.colors.bodyExtra}
+                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, bodyExtra: v } })} />
+              <ColorPicker label={t("surfaceAltColor")} value={draft.colors.backgroundExtraAlt}
+                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, backgroundExtraAlt: v } })} />
+              <ColorPicker label={t("titleExtraAltColor")} value={draft.colors.titleExtraAlt}
+                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, titleExtraAlt: v } })} />
+              <ColorPicker label={t("itemAltTextColor")} value={draft.colors.bodyExtraAlt}
+                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, bodyExtraAlt: v } })} />
+              <ColorPicker label={t("secondaryColor")} value={draft.colors.accesoriesOrDecorations}
+                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, accesoriesOrDecorations: v } })} />
+              <ColorPicker label={t("glowColor")} value={draft.colors.glowOrShadows}
+                onChange={(v) => setDraft({ ...draft, colors: { ...draft.colors, glowOrShadows: v } })} />
             </div>
           )}
 
