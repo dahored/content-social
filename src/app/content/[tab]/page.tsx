@@ -114,7 +114,7 @@ export default function ContentPage() {
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [contentFilter, setContentFilter] = useState<"all" | "carousel" | "post">("all");
 
-  const handleCreate = useCallback(async (name: string, aspectRatio: AspectRatio, kind: "carousel" | "post" = "carousel", networkId?: string, theme?: "dark" | "light" | "default") => {
+  const handleCreate = useCallback(async (name: string, aspectRatio: AspectRatio, kind: "carousel" | "post" = "carousel", networkId?: string, theme?: "dark" | "light" | "default", slideCount?: number) => {
     const accountId = localStorage.getItem("activeAccountId") ?? undefined;
     const res = await fetch("/api/carousels", {
       method: "POST",
@@ -122,6 +122,7 @@ export default function ContentPage() {
       body: JSON.stringify({
         name, aspectRatio, kind, networkId, accountId,
         ...(theme ? { brandingOverride: { theme } } : {}),
+        ...(slideCount ? { slideCount } : {}),
       }),
     });
     if (res.ok) {
@@ -179,7 +180,7 @@ export default function ContentPage() {
       <CreateContentDialog
         open={showCreateDialog}
         onOpenChange={setShowCreateDialog}
-        onCreate={(name, aspectRatio, kind, networkId, theme) => handleCreate(name, aspectRatio, kind, networkId, theme)}
+        onCreate={(name, aspectRatio, kind, networkId, theme, slideCount) => handleCreate(name, aspectRatio, kind, networkId, theme, slideCount)}
         onBulk={() => router.push("/content/bulk")}
       />
 

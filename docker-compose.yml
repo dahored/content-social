@@ -16,4 +16,5 @@ services:
       PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
 
     command: ["node_modules/.bin/next", "dev", "-p", "3000"]
-    restart: unless-stopped
+    # restart: unless-stopped
+    restart: no

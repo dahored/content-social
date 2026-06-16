@@ -105,6 +105,11 @@ export async function getEffectiveBranding(accountId: string): Promise<Effective
     logoHeightDark: brand.logoHeightDark,
     logoPositionLight: brand.logoPositionLight,
     logoHeightLight: brand.logoHeightLight,
+    watermarkMode: brand.watermarkMode,
+    watermarkText: brand.watermarkText,
+    watermarkTextColor: brand.watermarkTextColor,
+    watermarkTextColorDark: brand.watermarkTextColorDark,
+    watermarkTextColorLight: brand.watermarkTextColorLight,
     styleKeywords: override.styleKeywords ?? brand.styleKeywords,
   };
 }

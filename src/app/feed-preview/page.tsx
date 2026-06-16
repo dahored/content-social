@@ -48,6 +48,7 @@ function FeedPreviewContent() {
 
   function getSlideRendererProps(carousel: Carousel): {
     colorSubstitution?: ColorSubstitution;
+    effectivePalette?: Record<string, string>;
     accentOverride?: string;
     fontSubstitution?: FontSubstitution;
   } {
@@ -60,11 +61,18 @@ function FeedPreviewContent() {
     const carOv = theme === "dark" ? carousel.brandingOverride?.colors : carousel.brandingOverride?.colorsLight;
     const slideOv = theme === "dark" ? slide0Override?.colors : slide0Override?.colorsLight;
     const toColors = {
-      primary:    slideOv?.primary    ?? carOv?.primary    ?? base.primary,
-      secondary:  slideOv?.secondary  ?? carOv?.secondary  ?? base.secondary,
-      accent:     slideOv?.accent     ?? carOv?.accent     ?? base.accent,
-      background: slideOv?.background ?? carOv?.background ?? base.background,
-      surface:    slideOv?.surface    ?? carOv?.surface    ?? base.surface,
+      background:              slideOv?.background              ?? carOv?.background              ?? base.background,
+      title:                   slideOv?.title                   ?? carOv?.title                   ?? base.title,
+      body:                    slideOv?.body                    ?? carOv?.body                    ?? base.body,
+      accent:                  slideOv?.accent                  ?? carOv?.accent                  ?? base.accent,
+      backgroundExtra:         slideOv?.backgroundExtra         ?? carOv?.backgroundExtra         ?? base.backgroundExtra,
+      titleExtra:              slideOv?.titleExtra              ?? carOv?.titleExtra              ?? base.titleExtra,
+      bodyExtra:               slideOv?.bodyExtra               ?? carOv?.bodyExtra               ?? base.bodyExtra,
+      backgroundExtraAlt:      slideOv?.backgroundExtraAlt      ?? carOv?.backgroundExtraAlt      ?? base.backgroundExtraAlt,
+      titleExtraAlt:           slideOv?.titleExtraAlt           ?? carOv?.titleExtraAlt           ?? base.titleExtraAlt,
+      bodyExtraAlt:            slideOv?.bodyExtraAlt            ?? carOv?.bodyExtraAlt            ?? base.bodyExtraAlt,
+      accesoriesOrDecorations: slideOv?.accesoriesOrDecorations ?? carOv?.accesoriesOrDecorations ?? base.accesoriesOrDecorations,
+      glowOrShadows:           slideOv?.glowOrShadows           ?? carOv?.glowOrShadows           ?? base.glowOrShadows,
     };
     const brandFonts = activeBranding.fonts;
     const overrideFonts = carousel.brandingOverride?.fonts;
@@ -73,6 +81,7 @@ function FeedPreviewContent() {
     const activeBody    = slideFonts?.body    ?? overrideFonts?.body    ?? brandFonts?.body;
     return {
       colorSubstitution: { from: { ...base }, to: toColors },
+      effectivePalette: toColors,
       accentOverride: toColors.accent,
       fontSubstitution: brandFonts ? {
         heading: activeHeading ? { from: brandFonts.heading, to: activeHeading } : undefined,

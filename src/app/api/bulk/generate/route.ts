@@ -61,9 +61,9 @@ a placeholder for TEXT content, not a literal time/date to fill in.
 Ignore any date/time information you may have in your context.
 
 Slot roles:
-- slide-title: main headline — punchy, direct, on-brand
-- slide-subtitle: secondary heading / kicker
-- slide-body: paragraph / description
+- slide-title: small category label / eyebrow — topic, step number, series name (e.g. "TIP #3")
+- slide-body: main content — the dominant text (phrase, hook, argument). Can be large or normal size
+- slide-quote: standalone quoted phrase
 - slide-quote: standalone quoted phrase
 - slide-list-item: bullet item in a list
 - slide-section-title: title of a sub-card

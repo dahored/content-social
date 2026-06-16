@@ -5,7 +5,6 @@ import type { SlideSlot, SlotFills, SlotRole, SlotSchema } from "@/types/slot";
 
 const ROLE_CLASSES: Record<string, SlotRole> = {
   "slide-title": "title",
-  "slide-subtitle": "subtitle",
   "slide-body": "body",
   "slide-quote": "quote",
   "slide-list-item": "list-item",
