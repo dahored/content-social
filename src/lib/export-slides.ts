@@ -90,11 +90,10 @@ async function inlineImages(html: string): Promise<string> {
  */
 const cssCache = new Map<string, string>();
 
-// Noto Color Emoji CSS from Google Fonts — kept as url() refs so Puppeteer fetches
-// only the needed unicode-range subsets at render time (full font is ~10MB, too large to inline)
-let notoEmojiCssCache: string | null = null;
-async function fetchNotoEmojiCss(): Promise<string> {
-  if (notoEmojiCssCache !== null) return notoEmojiCssCache;
+// Raw Noto Color Emoji CSS (contains url() refs with unicode-range, ~50KB)
+let notoEmojiRawCssCache: string | null = null;
+async function fetchNotoEmojiRawCss(): Promise<string> {
+  if (notoEmojiRawCssCache) return notoEmojiRawCssCache;
   try {
     const res = await fetch(
       "https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=block",
@@ -105,11 +104,105 @@ async function fetchNotoEmojiCss(): Promise<string> {
         signal: AbortSignal.timeout(8000),
       }
     );
-    notoEmojiCssCache = res.ok ? await res.text() : "";
-  } catch {
-    notoEmojiCssCache = "";
+    if (res.ok) notoEmojiRawCssCache = await res.text();
+  } catch { /* network unavailable */ }
+  return notoEmojiRawCssCache ?? "";
+}
+
+// Per-subset woff2 binary cache — key = font URL
+const notoSubsetCache = new Map<string, string>(); // url → base64 data URI
+
+function isCodepointInUnicodeRange(cp: number, rangeStr: string): boolean {
+  for (const part of rangeStr.split(",").map((s) => s.trim())) {
+    if (!part.startsWith("U+")) continue;
+    const r = part.slice(2);
+    if (r.includes("-")) {
+      const [s, e] = r.split("-").map((h) => parseInt(h, 16));
+      if (cp >= s && cp <= e) return true;
+    } else if (r.includes("?")) {
+      const base = r.replace(/\?+$/, "");
+      const wc = r.length - base.length;
+      if (cp >= parseInt(base + "0".repeat(wc), 16) && cp <= parseInt(base + "F".repeat(wc), 16)) return true;
+    } else {
+      if (cp === parseInt(r, 16)) return true;
+    }
   }
-  return notoEmojiCssCache;
+  return false;
+}
+
+function extractEmojiCodepoints(html: string): number[] {
+  const text = html.replace(/<[^>]+>/g, " ");
+  const cps = new Set<number>();
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (
+      cp > 127 && (
+        // Miscellaneous Symbols and Pictographs / Transport / Emoticons / Supplemental Symbols
+        (cp >= 0x1F000 && cp <= 0x1FFFF) ||
+        // Miscellaneous Symbols / Dingbats / Enclosed Alphanumerics
+        (cp >= 0x2300 && cp <= 0x27BF)   ||
+        // Enclosed Alphanumeric Supplement / Miscellaneous Symbols and Arrows
+        (cp >= 0x2B00 && cp <= 0x2BFF)   ||
+        // Mahjong / Domino tiles / Playing cards area
+        (cp >= 0x1F000 && cp <= 0x1F02F) ||
+        // Enclosed ideographic supplement
+        (cp >= 0x1F200 && cp <= 0x1F2FF) ||
+        // Latin Extended Additional (some emoji-like)
+        (cp >= 0xE000  && cp <= 0xF8FF)
+      )
+    ) {
+      cps.add(cp);
+    }
+  }
+  return [...cps];
+}
+
+/**
+ * Returns a self-contained CSS string with base64-inlined woff2 data for every
+ * Noto Color Emoji subset that covers an emoji character present in the given HTML.
+ * Subsets not needed are omitted, keeping the total size manageable.
+ */
+async function getNotoEmojiCssForSlide(html: string): Promise<string> {
+  const emojiCps = extractEmojiCodepoints(html);
+  if (emojiCps.length === 0) return "";
+
+  const rawCss = await fetchNotoEmojiRawCss();
+  if (!rawCss) return "";
+
+  const fontFaceRegex = /@font-face\s*\{([^}]+)\}/g;
+  const inlinedBlocks: string[] = [];
+  let match: RegExpExecArray | null;
+
+  while ((match = fontFaceRegex.exec(rawCss)) !== null) {
+    const block = match[0];
+    const inner = match[1];
+
+    const rangeMatch = inner.match(/unicode-range:\s*([^;]+);/);
+    if (!rangeMatch) continue;
+
+    const needed = emojiCps.some((cp) => isCodepointInUnicodeRange(cp, rangeMatch[1]));
+    if (!needed) continue;
+
+    const urlMatch = inner.match(/url\(["']?(https:\/\/fonts\.gstatic\.com\/[^)"']+)["']?\)/);
+    if (!urlMatch) { inlinedBlocks.push(block); continue; }
+
+    const fontUrl = urlMatch[1];
+    let dataUri = notoSubsetCache.get(fontUrl);
+    if (!dataUri) {
+      try {
+        const res = await fetch(fontUrl, { signal: AbortSignal.timeout(10000) });
+        if (res.ok) {
+          const buf = Buffer.from(await res.arrayBuffer());
+          dataUri = `data:font/woff2;base64,${buf.toString("base64")}`;
+          notoSubsetCache.set(fontUrl, dataUri);
+        }
+      } catch { /* keep url() fallback */ }
+    }
+
+    inlinedBlocks.push(dataUri ? block.replace(fontUrl, dataUri) : block);
+  }
+
+  return inlinedBlocks.join("\n");
 }
 
 async function inlineExternalCss(html: string): Promise<string> {
@@ -163,49 +256,50 @@ async function exportSlideOnce(
     await page.setViewport({ width, height, deviceScaleFactor: 1 });
     await page.setContent(fullHtml, { waitUntil: "load", timeout: 30000 });
 
-    // Font fallback patch: ensure every text element has 'Noto Sans Symbols 2' (ornaments, dingbats)
-    // BEFORE 'Noto Color Emoji' (emoji). wrapSlideHtml already injects both in the correct order
-    // into font-family declarations in the HTML, but elements using only class-based styles won't
-    // have them yet — getComputedStyle picks those up. Order matters: Symbols 2 before Emoji so
-    // ❝ (U+275D) and similar ornaments don't fall to Noto Color Emoji which lacks proper glyphs.
+    // Font fallback patch: ensure every text element has color-emoji and symbol fallbacks.
+    // Order: Symbols 2 before Color Emoji so ornament codepoints (❝ U+275D) use the correct glyph.
+    // Also add Apple Color Emoji for macOS where it's available as a system font.
     await page.evaluate(() => {
+      const EMOJI_FALLBACKS = '"Noto Sans Symbols 2", "Apple Symbols", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", emoji';
       document.querySelectorAll<HTMLElement>("p, h1, h2, h3, h4, h5, h6, span, li, div, [style], [class]").forEach((el) => {
         const ff = window.getComputedStyle(el).fontFamily;
         if (!ff) return;
-        let next = ff;
-        // Insert Noto Sans Symbols 2 before Noto Color Emoji (if not already present)
-        if (!ff.includes("Noto Sans Symbols 2")) {
-          const insertBefore = ff.includes("Noto Color Emoji")
-            ? ff.replace(/"Noto Color Emoji"/, '"Noto Sans Symbols 2", "Noto Color Emoji"')
-            : null;
-          next = insertBefore ?? (ff + ', "Noto Sans Symbols 2", "Apple Symbols", "Segoe UI Symbol"');
-        }
-        if (!next.includes("Noto Color Emoji")) {
-          next += ', "Noto Color Emoji", emoji';
-        }
-        if (next !== ff) el.style.fontFamily = next;
+        // Only append fallbacks that aren't already present
+        const missing = EMOJI_FALLBACKS.split(",")
+          .map(f => f.trim())
+          .filter(f => !ff.includes(f.replace(/"/g, "").trim()))
+          .join(", ");
+        if (missing) el.style.fontFamily = ff + ", " + missing;
       });
     }).catch(() => {});
 
-    // Trigger Noto Color Emoji loading for the actual emoji characters present on this page.
-    // Passing the emoji text arg ensures the browser fetches the correct unicode-range subsets.
+    // Explicitly trigger loading of color-emoji font subsets for the characters in this slide.
+    // document.fonts.load returns a promise that resolves when the font is ready to paint.
     await page.evaluate(async () => {
       const allText = document.body.innerText;
       const emojiChars = [...new Set([...allText].filter(c => {
         const cp = c.codePointAt(0) ?? 0;
-        return (cp >= 0x1F000 && cp <= 0x1FFFF) || (cp >= 0x2300 && cp <= 0x27BF) || cp === 0x2B50 || cp === 0x2B55;
+        return (
+          (cp >= 0x1F000 && cp <= 0x1FFFF) ||
+          (cp >= 0x2300  && cp <= 0x27BF)  ||
+          cp === 0x2B50  || cp === 0x2B55  ||
+          (cp >= 0x231A  && cp <= 0x231B)  ||
+          (cp >= 0x23E9  && cp <= 0x23F3)  ||
+          (cp >= 0x23F8  && cp <= 0x23FA)
+        );
       }))].join('');
-      await document.fonts.load(`16px "Noto Color Emoji"`, emojiChars || '😀').catch(() => {});
+      const sample = emojiChars || '😀';
+      // Load all available color emoji fonts in parallel
+      await Promise.allSettled([
+        document.fonts.load(`16px "Apple Color Emoji"`, sample),
+        document.fonts.load(`16px "Noto Color Emoji"`, sample),
+        document.fonts.load(`16px "Segoe UI Emoji"`, sample),
+      ]);
+      await document.fonts.ready;
     }).catch(() => {});
 
-    // Wait for all fonts to finish loading (includes the Noto Color Emoji subsets Puppeteer is fetching)
-    await page.waitForFunction(
-      () => document.fonts.ready.then(() => true),
-      { timeout: 15000 }
-    ).catch(() => {});
-
     // Settle time for glyph painting
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 600));
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const screenshotBuffer = await (page.screenshot as any)({
@@ -228,7 +322,8 @@ export async function exportSlide(
   colorSubstitution?: ColorSubstitution,
   fontSubstitution?: FontSubstitution,
   customBackground?: string,
-  accentOverride?: string
+  accentOverride?: string,
+  effectivePalette?: Record<string, string>
 ): Promise<Buffer> {
   const { width, height } = DIMENSIONS[aspectRatio];
 
@@ -244,9 +339,10 @@ export async function exportSlide(
   const familiesToInline = fontFamilies.filter((f) => f !== "Noto Color Emoji");
   const inlinedFontCss = await getInlinedFontCSS(familiesToInline);
 
-  // Fetch Noto Color Emoji CSS from Google Fonts — keeps url() refs so Puppeteer fetches
-  // only the needed unicode-range subsets at render time via its own network stack.
-  const notoEmojiCss = await fetchNotoEmojiCss();
+  // Fetch and inline Noto Color Emoji subsets needed for emojis present in this slide.
+  // Only the matching unicode-range woff2 files are downloaded and base64-inlined;
+  // other subsets are dropped, keeping the HTML self-contained and Puppeteer network-free.
+  const notoEmojiCss = await getNotoEmojiCssForSlide(processedHtml);
 
   // Inline images and external CDN stylesheets (icon fonts, etc.)
   const inlinedHtml = await inlineExternalCss(await inlineImages(processedHtml));
@@ -256,15 +352,16 @@ export async function exportSlide(
 
   // Build self-contained HTML. String substitution already applied via preprocessSlideHtml,
   // so skipStringReplacement=true to avoid double-substitution (fuzzy matcher would corrupt
-  // already-remapped colors). colorSubstitution is still needed for CSS class injection rules.
+  // already-remapped colors). effectivePalette drives CSS role injection independently.
+  // fontSubstitution is passed so wrapSlideHtml can inject weight/italic CSS rules — the font
+  // family string replacement inside wrapSlideHtml is idempotent (from-font already replaced).
   const fullHtml = wrapSlideHtml(inlinedHtml, aspectRatio, {
     inlineFontCss: inlinedFontCss + notoEmojiCss,
     logoConfig: inlinedLogoConfig,
     colorSubstitution,
+    fontSubstitution,
+    effectivePalette,
     skipStringReplacement: true,
-    fontRoles: fontSubstitution
-      ? { heading: fontSubstitution.heading?.to, body: fontSubstitution.body?.to }
-      : undefined,
     accentOverride,
   });
 
@@ -289,6 +386,7 @@ export type SlideExportOverrides = {
   customBackground?: string;
   logoConfig?: LogoConfig;
   accentOverride?: string;
+  effectivePalette?: Record<string, string>;
 };
 
 /**
@@ -312,7 +410,7 @@ export async function exportAllSlides(
       batch.map(async (slide, batchIdx) => {
         const idx = i + batchIdx;
         const overrides = getSlideOverrides?.(slide);
-        const buffer = await exportSlide(slide, aspectRatio, overrides?.logoConfig ?? logoConfig, overrides?.colorSubstitution, overrides?.fontSubstitution, overrides?.customBackground, overrides?.accentOverride);
+        const buffer = await exportSlide(slide, aspectRatio, overrides?.logoConfig ?? logoConfig, overrides?.colorSubstitution, overrides?.fontSubstitution, overrides?.customBackground, overrides?.accentOverride, overrides?.effectivePalette);
         onProgress?.(idx + 1, slides.length);
         return { name: `slide-${idx + 1}.png`, buffer };
       })
