@@ -3,9 +3,13 @@ import type { LogoPosition } from "@/types/brand";
 import { DIMENSIONS } from "@/types/carousel";
 
 export interface LogoConfig {
-  path: string;
+  path: string;              // image path, or "none" when mode is text/none
   position: LogoPosition;
   height: number;
+  mode?: "logo" | "text" | "none";
+  text?: string;             // used when mode === "text"
+  textColor?: string;        // optional — defaults to white/inherit
+  fontFamily?: string;       // optional — uses brand heading font
 }
 
 /**
@@ -21,8 +25,10 @@ export interface ColorSubstitution {
 
 /** Describes per-role font family replacements to apply at render time. */
 export interface FontSubstitution {
-  heading?: { from: string; to: string };
-  body?: { from: string; to: string };
+  heading?: { from: string; to: string; weight?: string; italic?: boolean };
+  body?: { from: string; to: string; weight?: string; italic?: boolean };
+  extraWeight?: string;
+  extraItalic?: boolean;
 }
 
 function hexToRgb(hex: string): [number, number, number] | null {
@@ -94,6 +100,13 @@ function applyColorSubstitution(html: string, subs: ColorSubstitution): string {
     seen.add(h);
     const hRgb = hexToRgb(h);
     if (!hRgb) continue;
+    // Skip fuzzy matching for near-white and near-black colors — these are semantic anchors
+    // (white text, black text, transparent overlays) that should never be treated as
+    // "approximations" of a palette color. Without this guard, #ffffff white text gets
+    // fuzzy-matched to a near-white palette entry like #f5f5f5 and incorrectly substituted
+    // with that role's replacement (e.g. #e8293a accent), corrupting all white text.
+    const lum = 0.299 * hRgb[0] + 0.587 * hRgb[1] + 0.114 * hRgb[2];
+    if (lum > 245 || lum < 10) continue;
 
     let nearest: Pair | null = null;
     let nearestDist = FUZZY_THRESHOLD + 1;
@@ -253,12 +266,19 @@ export function wrapSlideHtml(
     colorSubstitution?: ColorSubstitution;
     fontSubstitution?: FontSubstitution;
     /** Effective heading/body font names for CSS class injection only — no string replacement. Use when preprocessSlideHtml already applied string subs. */
-    fontRoles?: { heading?: string; body?: string };
+    fontRoles?: { heading?: string; body?: string; extra?: string };
     /** When true, skip colorSubstitution string replacement (already applied upstream) but still generate CSS injection rules and root-bg anchoring. */
     skipStringReplacement?: boolean;
     customBackground?: string;
     /** Override accent color for elements with class="slide-accent" */
     accentOverride?: string;
+    /**
+     * Final intended palette for CSS class-based role injection.
+     * When provided, role CSS rules (.slide-title, .slide-body, etc.) are always
+     * injected using these colors — independent of whether colorSubstitution is set.
+     * Prevents wrong inline colors from bleeding through when the AI misassigns roles.
+     */
+    effectivePalette?: Record<string, string>;
     /** Origin to inject as <base href> so relative URLs (e.g. /uploads/...) resolve correctly inside iframes loaded via blob: or about:blank. */
     baseHref?: string;
   }
@@ -287,15 +307,26 @@ export function wrapSlideHtml(
   if (options?.colorSubstitution && !options.skipStringReplacement) {
     processedHtml = applyColorSubstitution(processedHtml, options.colorSubstitution);
 
-    // After substitution, anchor the root div background to to.primary.
+    // After substitution, anchor the root div background to to.background.
     // Role-based substitution can mis-map the root background when the AI used a secondary/accent
     // color as the slide background — this makes "Fondo del slide" always control the background.
-    const targetPrimary = options.colorSubstitution.to.primary?.toLowerCase();
-    if (targetPrimary) {
+    const targetBackground = options.colorSubstitution.to.background?.toLowerCase();
+    if (targetBackground) {
       const rootBgAfter = detectSlideRootBackground(processedHtml)?.toLowerCase();
-      if (rootBgAfter && rootBgAfter !== targetPrimary) {
-        processedHtml = patchRootBackground(processedHtml, targetPrimary);
+      if (rootBgAfter && rootBgAfter !== targetBackground) {
+        processedHtml = patchRootBackground(processedHtml, targetBackground);
       }
+    }
+  }
+
+  // Second-pass background anchor using effectivePalette — runs regardless of colorSubstitution.
+  // Guards against cases where hex substitution couldn't match the root background (e.g. the AI
+  // used a non-palette color) or when skipStringReplacement=true was passed by the caller.
+  const epBackground = options?.effectivePalette?.background?.toLowerCase();
+  if (epBackground) {
+    const rootBgNow = detectSlideRootBackground(processedHtml)?.toLowerCase();
+    if (rootBgNow && rootBgNow !== epBackground) {
+      processedHtml = patchRootBackground(processedHtml, epBackground);
     }
   }
 
@@ -311,45 +342,112 @@ export function wrapSlideHtml(
   // This takes priority over string-replaced inline styles when both heading and body share the same source font.
   const headingTarget = options?.fontSubstitution?.heading?.to ?? options?.fontRoles?.heading;
   const bodyTarget    = options?.fontSubstitution?.body?.to    ?? options?.fontRoles?.body;
+  const extraTarget   = options?.fontRoles?.extra;
   const sub = options?.colorSubstitution;
+  // effectivePalette takes priority; falls back to colorSubstitution.to so callers that only set
+  // colorSubstitution continue to work without changes.
+  const p: Record<string, string> | undefined = options?.effectivePalette ?? sub?.to;
 
-  // Inject text color for all slide-role text elements. Works even when AI hardcoded
-  // off-palette colors. Exclude slide-secondary/slide-surface (decoration, not text).
-  // Exclude slide-secondary (decorative shapes, no text) and slide-accent (accent controls its own color).
-  // slide-surface is NOT excluded — color: X !important only affects text, not background-color,
-  // so covering surface elements ensures card titles inside them get the correct text color.
-  const textColorCss = sub?.to.background
-    ? `[class*="slide-"]:not(.slide-secondary):not(.slide-accent) { color: ${sub.to.background} !important; }`
+  // Body text color on main slide content elements
+  // slide-list-item excluded here — it lives inside slide-extra and uses bodyExtra
+  // The :not(.slide-accent) rule neutralizes rogue inline-colored spans the AI may write
+  // inside body elements without a slide-accent class — forces them to inherit body color.
+  // slide-title is also covered here as a fallback: the AI sometimes uses slide-title for the
+  // main headline (should be slide-body). We apply body color to it so it doesn't accidentally
+  // inherit the title/eyebrow color. slide-subtitle is the AI's alias for the eyebrow label
+  // (should be slide-title per our spec) — it gets the body color too since it's structural body.
+  const bodyColorCss = p?.body
+    ? `.slide-body, .slide-section-body, .slide-quote { color: ${p.body} !important; }
+    .slide-body span:not(.slide-accent), .slide-section-body span:not(.slide-accent), .slide-quote span:not(.slide-accent) { color: inherit !important; }`
     : "";
 
-  // Decorative elements (slide-secondary) and surface/card backgrounds (slide-surface)
-  // must reflect the palette regardless of what color the AI originally hardcoded.
-  // slide-secondary: only remap SVG fill and borders — NOT background-color.
-  // background-color !important flattens opacity/gradients and turns shapes into solid squares.
-  // background substitution is already handled by applyColorSubstitution (string + fuzzy replacement).
-  const secondaryCss = sub?.to.secondary
-    ? `.slide-secondary { fill: ${sub.to.secondary} !important; border-color: ${sub.to.secondary} !important; }`
-    : "";
-  // slide-surface: same reasoning — let applyColorSubstitution handle background-color.
-  // Only force border-color which isn't covered by string replacement.
-  const surfaceCss = sub?.to.surface
-    ? `.slide-surface { border-color: ${sub.to.surface} !important; }`
+  // Title/label color (slide-title = small eyebrow/category label — NOT the main headline)
+  // slide-subtitle is the AI's common alias for the eyebrow — gets the same title color.
+  // Same span guard: only slide-accent spans may have a different color inside the label.
+  // slide-title is strict: ALL children (including slide-accent spans) must use title color.
+  // The higher-specificity .slide-title .slide-accent rule (0,2,0) overrides the global
+  // .slide-accent rule (0,1,0), preventing accent color from leaking into the eyebrow label.
+  const titleColorCss = p?.title
+    ? `.slide-title, .slide-subtitle { color: ${p.title} !important; }
+    .slide-title *, .slide-subtitle * { color: ${p.title} !important; }`
     : "";
 
-  // Accent: text color only. background-color must NOT be forced here — slide-accent is used
-  // on text spans and block elements alike; forcing bg would create colored rectangles over text.
-  const accentColor = options?.accentOverride ?? sub?.to.accent;
+  // Section title in surface cards uses titleExtra
+  const sectionTitleColorCss = p?.titleExtra
+    ? `.slide-section-title { color: ${p.titleExtra} !important; }`
+    : "";
+
+  // Section title in alt surface cards — higher specificity overrides sectionTitleColorCss
+  const sectionTitleAltColorCss = p?.titleExtraAlt
+    ? `.slide-surface-alt .slide-section-title { color: ${p.titleExtraAlt} !important; }`
+    : "";
+
+  // Accent color on slide-accent elements
+  const accentColor = options?.accentOverride ?? p?.accent;
   const accentCss = accentColor
     ? `.slide-accent { color: ${accentColor} !important; }`
     : "";
 
+  // Decorative shapes — slide-secondary (legacy) + slide-accesory (new).
+  // Only color/fill/border-color are injected — NO background. Individual shape elements
+  // must use background:currentColor so the color propagates without turning wrapper divs
+  // into solid colored squares (a wrapper with background:color !important fills its entire area).
+  const decorationCss = p?.accesoriesOrDecorations
+    ? `.slide-secondary, .slide-accesory { color: ${p.accesoriesOrDecorations} !important; fill: ${p.accesoriesOrDecorations} !important; border-color: ${p.accesoriesOrDecorations} !important; }`
+    : "";
+
+  // CTA button + surface cards (legacy) + grid rows + list items — all use backgroundExtra
+  const surfaceCss = p?.backgroundExtra
+    ? `.slide-surface { border-color: ${p.backgroundExtra} !important; }
+    .slide-cta { background-color: ${p.backgroundExtra} !important; }
+    .slide-row, .slide-list-item { background-color: ${p.backgroundExtra} !important; }`
+    : "";
+  const surfaceAltCss = p?.backgroundExtraAlt
+    ? `.slide-surface-alt { background-color: ${p.backgroundExtraAlt} !important; border-color: ${p.backgroundExtraAlt} !important; }
+    .slide-row.slide-extra-alt, .slide-list-item.slide-extra-alt { background-color: ${p.backgroundExtraAlt} !important; }`
+    : "";
+
+  // Text inside surface cards, CTAs, pills, grid cols, list items
+  const bodyExtraCss = p?.bodyExtra
+    ? `.slide-item-text, .slide-cta, .slide-col, .slide-list-item { color: ${p.bodyExtra} !important; }`
+    : "";
+  const bodyExtraAltCss = p?.bodyExtraAlt
+    ? `.slide-item-alt-text, .slide-row.slide-extra-alt .slide-col, .slide-list-item.slide-extra-alt { color: ${p.bodyExtraAlt} !important; }`
+    : "";
+
+  // Glow CSS variable
+  const glowVarCss = p?.glowOrShadows
+    ? `:root { --slide-glow: ${p.glowOrShadows}; }`
+    : "";
+
+  const headingWeight = options?.fontSubstitution?.heading?.weight;
+  const headingItalic = options?.fontSubstitution?.heading?.italic;
+  const bodyWeight    = options?.fontSubstitution?.body?.weight;
+  const bodyItalic    = options?.fontSubstitution?.body?.italic;
+  const extraWeight   = options?.fontSubstitution?.extraWeight;
+  const extraItalic   = options?.fontSubstitution?.extraItalic;
+
   const fontRoleCss = [
     headingTarget ? `.slide-title { font-family: '${headingTarget}', 'Noto Color Emoji', sans-serif !important; }` : "",
     bodyTarget    ? `.slide-body  { font-family: '${bodyTarget}', 'Noto Color Emoji', sans-serif !important; }` : "",
-    textColorCss,
-    secondaryCss,
-    surfaceCss,
+    extraTarget   ? `.slide-cta, .slide-row, .slide-col, .slide-list-item { font-family: '${extraTarget}', 'Noto Color Emoji', sans-serif !important; }` : "",
+    headingWeight ? `.slide-title, .slide-subtitle { font-weight: ${headingWeight} !important; }` : "",
+    headingItalic ? `.slide-title, .slide-subtitle { font-style: italic !important; }` : "",
+    bodyWeight    ? `.slide-body { font-weight: ${bodyWeight} !important; }` : "",
+    bodyItalic    ? `.slide-body { font-style: italic !important; }` : "",
+    extraWeight   ? `.slide-cta, .slide-row, .slide-col, .slide-list-item { font-weight: ${extraWeight} !important; }` : "",
+    extraItalic   ? `.slide-cta, .slide-row, .slide-col, .slide-list-item { font-style: italic !important; }` : "",
+    bodyColorCss,
+    titleColorCss,
+    sectionTitleColorCss,
+    sectionTitleAltColorCss,
     accentCss,
+    decorationCss,
+    surfaceCss,
+    surfaceAltCss,
+    bodyExtraCss,
+    bodyExtraAltCss,
+    glowVarCss,
   ].filter(Boolean).join("\n    ");
 
   // Always include override target fonts in Google Fonts, even if string replacement didn't find them in the HTML.
@@ -361,22 +459,41 @@ export function wrapSlideHtml(
   if (bodyTarget && !fontFamilies.some((f) => f.toLowerCase() === bodyTarget.toLowerCase())) {
     allFontFamilies.push(bodyTarget);
   }
+  if (extraTarget && !allFontFamilies.some((f) => f.toLowerCase() === extraTarget.toLowerCase())) {
+    allFontFamilies.push(extraTarget);
+  }
+
+  // When baseHref is present (browser preview), route fonts through the local proxy so the
+  // browser never hits fonts.googleapis.com directly. The proxy caches responses on disk,
+  // eliminating ERR_NETWORK_CHANGED errors caused by transient network changes.
+  // Without baseHref (Puppeteer export), keep direct Google Fonts as fallback — inlineFontCss
+  // already contains all needed fonts so the link tag is rarely fetched anyway.
+  const useLocalProxy = !!options?.baseHref;
 
   let fontBlock = "";
   if (allFontFamilies.length > 0) {
-    const params = allFontFamilies
-      .map((f) => `family=${encodeURIComponent(f)}:wght@300;400;500;600;700;800`)
-      .join("&");
-    // Always include a Google Fonts link so fonts load even if inlining failed/was partial
-    fontBlock = `<link href="https://fonts.googleapis.com/css2?${params}&display=swap" rel="stylesheet">`;
+    if (useLocalProxy) {
+      // Single request to local proxy — served from disk cache, no external network needed
+      const families = allFontFamilies.map((f) => encodeURIComponent(f)).join(",");
+      fontBlock = `<link href="/api/fonts/css?families=${families}" rel="stylesheet">`;
+    } else {
+      const params = allFontFamilies
+        .map((f) => `family=${encodeURIComponent(f)}:wght@300;400;500;600;700;800`)
+        .join("&");
+      fontBlock = `<link href="https://fonts.googleapis.com/css2?${params}&display=swap" rel="stylesheet">`;
+    }
   }
-  // Always load Noto Sans Symbols 2 + Noto Color Emoji so symbols and emoji render consistently.
-  // Symbols 2 must come first in the link order (same as font-family order) so the browser
-  // prefers it for ornament characters (❝ U+275D, etc.) over Noto Color Emoji.
-  const notoLinksBlock = [
-    `<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Symbols+2&display=block" rel="stylesheet">`,
-    `<link href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=block" rel="stylesheet">`,
-  ].join("\n  ");
+  // Noto Sans Symbols 2: symbols, dingbats, ornaments. Color Emoji: emoji rendering.
+  // Symbols 2 must come first so ornament codepoints (❝ U+275D) prefer it over Color Emoji.
+  const notoLinksBlock = useLocalProxy
+    ? [
+        `<link href="/api/fonts/css?families=Noto+Sans+Symbols+2" rel="stylesheet">`,
+        `<link href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=block" rel="stylesheet">`,
+      ].join("\n  ")
+    : [
+        `<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Symbols+2&display=block" rel="stylesheet">`,
+        `<link href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=block" rel="stylesheet">`,
+      ].join("\n  ");
   fontBlock = fontBlock ? `${fontBlock}\n  ${notoLinksBlock}` : notoLinksBlock;
 
   if (options?.inlineFontCss) {
@@ -405,19 +522,27 @@ export function wrapSlideHtml(
   );
 
   let logoOverlay = "";
-  if (options?.logoConfig && options.logoConfig.path !== "none") {
-    const { path, position, height: logoH } = options.logoConfig;
-    // Safe zone bottom = max(10%, uiOverlay(14%) + 2%) = 16% from bottom.
-    // Place logo bottom edge at 18% to sit clearly inside the safe zone.
+  const lc = options?.logoConfig;
+  if (lc) {
+    const mode = lc.mode ?? (lc.path !== "none" ? "logo" : "none");
     const bottomPx = Math.round(height * 0.18);
     const sidePx = Math.round(width * 0.12);
     const posStyle =
-      position === "bottom-left"
+      lc.position === "bottom-left"
         ? `left:${sidePx}px`
-        : position === "bottom-right"
+        : lc.position === "bottom-right"
           ? `right:${sidePx}px`
           : `left:50%;transform:translateX(-50%)`;
-    logoOverlay = `<img src="${path}" alt="logo" style="position:absolute;bottom:${bottomPx}px;${posStyle};height:${logoH}px;width:auto;object-fit:contain;pointer-events:none;z-index:10;">`;
+
+    if (mode === "logo" && lc.path !== "none") {
+      logoOverlay = `<img src="${lc.path}" alt="logo" style="position:absolute;bottom:${bottomPx}px;${posStyle};height:${lc.height}px;width:auto;object-fit:contain;pointer-events:none;z-index:10;">`;
+    } else if (mode === "text" && lc.text) {
+      const fontSize = Math.round(lc.height * 0.55);
+      const ff = lc.fontFamily ? `'${lc.fontFamily}', sans-serif` : "sans-serif";
+      const color = lc.textColor ?? "rgba(255,255,255,0.85)";
+      logoOverlay = `<div style="position:absolute;bottom:${bottomPx}px;${posStyle};height:${lc.height}px;display:flex;align-items:center;pointer-events:none;z-index:10;"><span style="font-family:${ff};font-size:${fontSize}px;font-weight:700;color:${color};letter-spacing:0.02em;white-space:nowrap;">${lc.text}</span></div>`;
+    }
+    // mode === "none" → no overlay
   }
 
   // Directly patch backgrounds so a custom color fully overrides whatever the AI generated.
@@ -457,7 +582,7 @@ export function wrapSlideHtml(
   ${baseTag}
   ${fontBlock}
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
+    * { margin: 0; padding: 0; box-sizing: border-box; hyphens: none; }
     html, body { width: ${width}px; height: ${height}px; overflow: hidden; position: relative; }
     body { font-family: 'Noto Sans Symbols 2', 'Noto Color Emoji', sans-serif; }
     ${fontRoleCss}
