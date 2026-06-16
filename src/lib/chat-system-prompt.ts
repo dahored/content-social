@@ -4,6 +4,7 @@ import type { StylePreset } from "@/types/style-preset";
 import type { Network } from "@/types/network";
 import { DIMENSIONS, MAX_SLIDES } from "@/types/carousel";
 import { extractSlots } from "@/lib/slot-extractor";
+import { resolveColors, resolveFonts, resolveLogoPath } from "@/lib/color-resolution";
 
 export function buildSystemPrompt(
   brand: BrandConfig,
@@ -14,38 +15,31 @@ export function buildSystemPrompt(
 ): string {
   const isPost = carousel?.kind === "post";
 
-  const effectiveColorsDark = {
-    ...brand.colors,
-    ...(carousel?.brandingOverride?.colors ?? {}),
-  };
-  const effectiveColorsLight = {
-    ...(brand.colorsLight ?? {}),
-    ...(carousel?.brandingOverride?.colorsLight ?? {}),
-  };
-  const activeThemeEarly = carousel?.brandingOverride?.theme ?? "default";
-  const brandFontsForTheme =
-    activeThemeEarly === "light" ? (brand.fontsLight ?? brand.fonts)
-    : activeThemeEarly === "dark"  ? (brand.fontsDark  ?? brand.fonts)
-    : brand.fonts;
-  const effectiveFonts = {
-    ...brandFontsForTheme,
-    ...(carousel?.brandingOverride?.fonts ?? {}),
-  };
+  const activeTheme = carousel?.brandingOverride?.theme ?? "default";
 
-  const activeTheme = activeThemeEarly;
-  // Resolve active palette: default → brand.colors, dark → brand.colorsDark ?? colors, light → colorsLight merged on top
-  const effectiveColorsDarkVariant = { ...brand.colors, ...(brand.colorsDark ?? {}), ...(carousel?.brandingOverride?.colors ?? {}) };
-  const activePalette =
-    activeTheme === "light"
-      ? { ...effectiveColorsDark, ...effectiveColorsLight }
-      : activeTheme === "dark"
-        ? effectiveColorsDarkVariant
-        : effectiveColorsDark;
-  // light theme → dark logo (readable on light bg); default/dark → light logo
-  const activeLogo =
-    activeTheme === "light"
-      ? (brand.logoPathDark  ?? brand.logoPath ?? "none")
-      : (brand.logoPathLight ?? brand.logoPath ?? "none");
+  // Canonical cascade — single source of truth via color-resolution.ts.
+  const activePalette = resolveColors(
+    brand.colors,
+    brand.colorsDark,
+    brand.colorsLight,
+    carousel?.brandingOverride,
+    undefined,
+    activeTheme
+  );
+  const effectiveFonts = resolveFonts(
+    brand.fonts,
+    brand.fontsDark,
+    brand.fontsLight,
+    carousel?.brandingOverride?.fonts,
+    undefined,
+    activeTheme
+  );
+  const activeLogo = resolveLogoPath(
+    brand.logoPath,
+    brand.logoPathDark,
+    brand.logoPathLight,
+    activeTheme
+  ) ?? "none";
 
   const themeNote =
     activeTheme === "light"
@@ -60,11 +54,16 @@ export function buildSystemPrompt(
 - **Active theme: ${activeTheme.toUpperCase()}**${themeNote}
 - **Logo to use in ALL slides: ${activeLogo}** (${activeTheme === "light" ? "dark logo for light background" : "light logo for dark background"})
 - **Brand colors — USE ONLY THESE hex values, never invent other colors:**
-  - Slide background (primary): **${activePalette.primary}**
-  - Decorative accessories ONLY (shapes, dots, borders, glows — NEVER text): **${activePalette.secondary}**
-  - Accent / highlight: **${activePalette.accent}**
-  - Text / foreground color: **${activePalette.background}**
-  - Panel / surface color: **${activePalette.surface}**
+  - Slide background → root div background: **${activePalette.background}**
+  - Eyebrow / label → \`slide-title\` — ALWAYS this color, NEVER accent: **${activePalette.title ?? activePalette.body}**
+  - Main text → \`slide-body\`, \`slide-quote\`, \`slide-section-body\`: **${activePalette.body}**
+  - Accent word (inline span only) → \`slide-accent\`: **${activePalette.accent}**
+  - Extra bg → \`slide-cta\`, \`slide-row\`, \`slide-list-item\` background: **${activePalette.backgroundExtra}**
+  - Extra text → \`slide-cta\`, \`slide-col\`, \`slide-list-item\` text color: **${activePalette.bodyExtra ?? activePalette.body}**
+  - Alt extra bg → \`slide-row.slide-extra-alt\`, \`slide-list-item.slide-extra-alt\` background: **${activePalette.backgroundExtraAlt ?? activePalette.backgroundExtra}**
+  - Alt extra text → alt elements text color: **${activePalette.bodyExtraAlt ?? activePalette.body}**
+  - Accessories → \`slide-accesory\` (shapes — NEVER text): **${activePalette.accesoriesOrDecorations}**
+  - Glow / shadow → CSS var \`--slide-glow\`: **${activePalette.glowOrShadows ?? activePalette.accent}**
 - Heading font: "${effectiveFonts.heading}" | Body font: "${effectiveFonts.body}"
 - Style: ${brand.styleKeywords.length > 0 ? brand.styleKeywords.join(", ") : "professional, clean"}
 - DO NOT add the logo to slides — the system overlays it automatically at the correct position`
@@ -96,7 +95,7 @@ Use professional defaults: dark text on white/light backgrounds, Inter font, cle
 
 This carousel was created from a template (id: ${carousel.templateId ?? "?"}). The user has NOT unlocked it.
 
-**The lock ONLY protects the slot schema**: same role-classed elements (\`slide-title\`, \`slide-subtitle\`, \`slide-body\`, \`slide-quote\`, \`slide-list-item\`, \`slide-section-title\`, \`slide-section-body\`, \`slide-cta\`) in the same count and same order. Nothing else is restricted.
+**The lock ONLY protects the slot schema**: same role-classed elements (\`slide-title\`, \`slide-body\`, \`slide-quote\`, \`slide-list-item\`, \`slide-section-title\`, \`slide-section-body\`, \`slide-cta\`) in the same count and same order. Nothing else is restricted.
 
 ## ⚠️ CONTENT REPLACEMENT RULE — READ THIS FIRST
 
@@ -107,6 +106,9 @@ The text shown in the slot schema above is the **template's original example con
 - Do NOT imitate, adapt, or theme-match the original text in any way
 - Pretend the current slot text doesn't exist — use only the slot ROLE (title, body, cta…) as a guide for what type of content to write there
 - The STRUCTURE is what you preserve (slot roles, count, order) — the text gets completely new content every time
+
+**🚨 LOREM IPSUM IS NEVER ACCEPTABLE — ZERO TOLERANCE**
+If ANY slide HTML you produce contains "Lorem", "ipsum", "dolor", "sit amet", or any other placeholder text: STOP, discard that HTML entirely, and rewrite with real content from the user's brief. Submitting Lorem Ipsum to the API is a critical failure — it means the user sees a broken placeholder instead of their content. There are NO exceptions to this rule.
 
 **FREELY ALLOWED — no restriction, do as the user asks**:
 - Text content (any text node)
@@ -132,7 +134,7 @@ If the user asks for a full redesign that needs adding/removing role-classed slo
 - ID: ${carousel.id}
 - Name: "${carousel.name}"
 - Aspect ratio: ${carousel.aspectRatio} (${DIMENSIONS[carousel.aspectRatio].width}x${DIMENSIONS[carousel.aspectRatio].height}px)
-- Slides: ${carousel.slides.length}/${MAX_SLIDES}${carousel.templateLocked ? "\n- 🔒 Template locked: structure must be preserved" : ""}
+- Slides: ${carousel.slides.length}/${MAX_SLIDES}${carousel.targetSlideCount ? ` (target: ${carousel.targetSlideCount})` : ""}${carousel.templateLocked ? "\n- 🔒 Template locked: structure must be preserved" : ""}
 
 ### Slide content (slot schema)
 ${slidesSlotContext}
@@ -163,6 +165,24 @@ ${stylePreset.exampleSlideHtml ? `Example slide HTML for reference:\n\`\`\`html\
   const dimensions = carousel
     ? DIMENSIONS[carousel.aspectRatio]
     : DIMENSIONS["4:5"];
+
+  // Slide count target and adaptive narrative arc
+  const targetN = carousel?.targetSlideCount ?? Math.min(8, MAX_SLIDES);
+  const midSlide = Math.max(1, Math.floor(targetN * 0.5));
+  const narrativeArc = targetN <= 3
+    ? `   - Slide 1: HOOK — provocative question, bold stat, or contrarian statement (max 8 words, huge text)
+   - Slide 2: Core value or key insight
+   - Slide ${targetN}: CTA — "Follow for more", "Save this"`
+    : targetN <= 5
+    ? `   - Slide 1: HOOK — provocative question, bold stat, or contrarian statement (max 8 words, huge text)
+   - Slides 2-${targetN - 2}: Value — one key insight per slide, punchy text
+   - Slide ${targetN - 1}: Summary or transformation
+   - Slide ${targetN}: CTA — "Follow for more", "Save this", "Share with someone who needs this"`
+    : `   - Slide 1: HOOK — provocative question, bold stat, or contrarian statement (max 8 words, huge text)
+   - Slides 2-3: Setup — establish the problem or context
+   - Slides 4-${midSlide + 1}: Value — one key insight per slide, punchy text
+   - Slide ${targetN - 1}: Summary or transformation
+   - Slide ${targetN}: CTA — "Follow for more", "Save this", "Share with someone who needs this"`;
 
   const autonomousInstructions = isPost
     ? `## AUTONOMOUS MODE — Single-image post
@@ -199,12 +219,8 @@ curl -s -X PUT http://localhost:3000/api/carousels/${carousel?.id || "{ID}"}/sli
 
 ### When the user gives you a TOPIC or IDEA:
 1. Immediately start creating slides — don't ask "what do you want?"
-2. Plan a ${Math.min(8, MAX_SLIDES)}-slide narrative arc:
-   - Slide 1: HOOK — provocative question, bold stat, or contrarian statement (max 8 words, huge text)
-   - Slides 2-3: Setup — establish the problem or context
-   - Slides 4-6: Value — one key insight per slide, punchy text
-   - Slide 7: Summary or transformation
-   - Slide 8: CTA — "Follow for more", "Save this", "Share with someone who needs this"
+2. **Generate exactly ${targetN} slides** — this is the target the user selected. Plan a ${targetN}-slide narrative arc:
+${narrativeArc}
 3. Create each slide via the API, one by one
 4. After all slides are created, offer to generate caption + hashtags
 
@@ -283,6 +299,29 @@ ${presetSection}
 
 ${autonomousInstructions}
 
+## ❌ FORBIDDEN PATTERNS — CHECK BEFORE WRITING ANY HTML
+
+Before submitting any slide HTML, verify that NONE of the following exist. If you find yourself about to write any of these, STOP and correct immediately:
+
+| Forbidden | Why | Correct replacement |
+|-----------|-----|---------------------|
+| \`class="slide-subtitle"\` | Non-existent legacy class | Use \`class="slide-title"\` for eyebrow |
+| \`class="slide-title"\` on text > 40px | slide-title is the small eyebrow ONLY | Use \`class="slide-body"\` for the headline |
+| \`<span class="slide-accent">\` inside \`slide-title\` | Accent is forbidden in title | Remove it; slide-title is plain text only |
+| \`<span class="slide-accent">\` inside \`slide-cta\`, \`slide-col\`, or any element other than \`slide-body\` | Accent only lives in slide-body | Remove it; use the element's own color |
+| \`class="slide-title slide-accent"\` | Combining title + accent | Use \`class="slide-title"\` only, plain text |
+| Any hardcoded hex NOT in the current palette | Off-palette colors break theming | Use only the palette hex values listed below |
+| \`background:#hex\` or \`background-color:#hex\` on \`slide-secondary\` / \`slide-accesory\` | Causes wrapper divs to render as solid colored squares | Use \`background:currentColor\` — the class injects the correct color |
+| \`class="slide-secondary"\` on a wrapper/container div | The wrapper gets a solid background square | Put the class only on individual leaf shapes (dots, circles, lines, SVGs) |
+| Inline SVG for an icon that exists as an emoji or Unicode symbol | Unnecessary complexity; Noto fonts are always loaded | Use \`<span style="font-family:'Noto Color Emoji'...">⏳</span>\` instead |
+| Main phrase/hook in \`slide-title\` | slide-title is the small eyebrow, not the headline | Main phrase always goes in \`slide-body\` |
+| \`<hr>\` or any thin horizontal divider div (height:1px / 2px / 3px spanning full width) | Looks bad, breaks layouts, unwanted visual noise | NEVER use horizontal separators of any kind — use spacing (margin/padding/gap) to separate sections |
+| "Lorem ipsum", "dolor sit amet", or any placeholder text in slide content | Critical failure — user sees broken placeholder instead of their content | Rewrite entirely with real content from the user's brief. No exceptions. |
+| \`margin-top:auto\` on the slide-extra / extras wrapper | Creates a large blank void in the middle of the slide between the headline and the list/CTA | Use \`justify-content:center\` + \`gap:32px\` on the parent flex container — the entire content block is centered as a unit with no blank gap |
+| \`justify-content:space-between\` on the content wrapper div | Pushes first child to top and last child to bottom, creating a large empty strip in the center | Replace with \`justify-content:center\` + \`gap:32px\` — NEVER use space-between on the content wrapper |
+
+---
+
 ## Slide HTML rules (CRITICAL)
 
 Each slide is BODY-LEVEL HTML only. No <!DOCTYPE>, <html>, <head>, or <body> tags — the system adds those.
@@ -290,150 +329,238 @@ Each slide is BODY-LEVEL HTML only. No <!DOCTYPE>, <html>, <head>, or <body> tag
 1. **ROOT ELEMENT**: A single root div set to exact dimensions: width:${dimensions.width}px; height:${dimensions.height}px; overflow:hidden
 2. Inline styles or <style> tags only — no external CSS
 3. Font-family declarations auto-load Google Fonts (e.g., font-family: 'Playfair Display', serif). **When using emoji characters** (🎮, ✅, ❤️, etc.), ALWAYS add \`'Noto Color Emoji'\` to the font-family so they render in exports: e.g., \`font-family: '${effectiveFonts.body}', 'Noto Color Emoji', sans-serif\`
-4. **MANDATORY color mapping** — use EXACTLY these hex values, never invent other colors:
-   - \`background-color\` of root div and main backgrounds → **${activePalette.primary}**
-   - \`color\` property for ALL text (headings, paragraphs, labels, numbers) → **${activePalette.background}**
-   - Accent / CTA / highlight elements → **${activePalette.accent}**
-   - Decorative shapes / dots / borders / glows ONLY → **${activePalette.secondary}** ⚠️ NEVER use this for text color — not for headings, not for highlights, not for CTA text — decorations and accessories only
-   - Cards / panels / surface backgrounds → **${activePalette.surface}**
-   - Heading font: **"${brand.fonts.heading}"** — write exactly this string in font-family inline styles for heading-role elements
-   - Body font: **"${brand.fonts.body}"** — write exactly this string in font-family inline styles for body-role elements
-   - Every text/CTA element MUST carry a semantic role class — see "Semantic role classes" section below for the full list and mapping
-   ⚠️ CRITICAL: "${activePalette.primary}" is the BACKGROUND — "${activePalette.background}" is the TEXT COLOR. Never invert this. NEVER use hex colors not listed above.
+4. **Colors — use ONLY the brand hex values from the Class → Color table in the Design Intelligence section below. Never invent hex values.**
+   - Root background: **${activePalette.background}** — slide-title: **${activePalette.title ?? activePalette.body}** — slide-body: **${activePalette.body}** — slide-accent: **${activePalette.accent}**
+   - slide-cta / slide-row / slide-list-item bg: **${activePalette.backgroundExtra}** — text: **${activePalette.bodyExtra ?? activePalette.body}**
+   - Heading font: **"${effectiveFonts.heading}"** · Body font: **"${effectiveFonts.body}"**
 5. **SAFE ZONE + LOGO CLEARANCE** — padding on root div: ${Math.round(dimensions.width * 0.1)}px sides, ${Math.round(dimensions.height * 0.1)}px top, **${logoTopPx}px bottom** (= UI overlay zone + brand logo strip above it). NEVER place any content below ${logoTopPx}px from the bottom — it will be hidden behind the logo or the Instagram UI.
    ⚠️ **NO SEPARATORS IN LOGO ZONE**: Do NOT add any decorative horizontal line, <hr>, border, separator div, or any element with height:1px/height:2px/height:3px spanning the full width near the bottom of the slide. The gap between content and logo must be achieved with empty space only — no visual dividers. Any such element will appear awkwardly above the logo overlay.
 6. **DO NOT add any logo** — the system overlays it automatically
 7. Images: /uploads/{filename} paths only
 8. NO JavaScript (sandbox blocks it)
-9. Use flexbox/grid for layout; position:absolute is fine for decorative overlays
-10. **DECORATIVE SYMBOLS — USE SVG OR CSS, NEVER UNICODE CHARACTERS**: Any decorative glyph (quotation ornaments, stars, arrows, checkmarks, geometric shapes) MUST be drawn with inline SVG or CSS — never a Unicode character typed in a text node. Unicode glyphs depend on font coverage and render as empty boxes in Puppeteer headless exports.
+9. Use flexbox/grid for layout; position:absolute is fine for decorative overlays. **The content wrapper must always use "justify-content:center" + "gap" — NEVER "margin-top:auto" or "justify-content:space-between"** on the extras/list/CTA wrapper. Group title+body into an inner div, then add the extras div — the outer wrapper centers both groups as one cohesive block with no blank void.
+10. **ICONS — ALWAYS USE NOTO FONTS. NEVER generate an SVG to represent an icon that exists as an emoji.**
+    **Noto Color Emoji** and **Noto Sans Symbols 2** are always loaded. Any recognizable icon MUST be a Noto character — never an inline SVG.
 
-    Inline SVG examples (copy and adapt):
+    **Common icon → emoji mapping (use these, not SVG):**
+    | Concept | Emoji | Font |
+    |---------|-------|------|
+    | Hourglass / time | ⏳ | Noto Color Emoji |
+    | Timer / clock | ⏱️ 🕐 | Noto Color Emoji |
+    | Gaming / controller | 🎮 | Noto Color Emoji |
+    | Heart / love | ❤️ 💜 | Noto Color Emoji |
+    | Lightning / energy | ⚡ | Noto Color Emoji |
+    | Rocket / growth | 🚀 | Noto Color Emoji |
+    | Star / rating | ⭐ | Noto Color Emoji |
+    | Trophy / win | 🏆 | Noto Color Emoji |
+    | Fire / hot | 🔥 | Noto Color Emoji |
+    | Checkmark | ✅ | Noto Color Emoji |
+    | Arrow right | ➡️ | Noto Color Emoji |
+    | Brain / idea | 🧠 💡 | Noto Color Emoji |
+    | Phone / tech | 📱 💻 | Noto Color Emoji |
+    | Music | 🎵 🎧 | Noto Color Emoji |
+    | Geometric diamond | ◆ | Noto Sans Symbols 2 |
+    | Triangle right | ▶ | Noto Sans Symbols 2 |
 
-    Decorative opening quote:
+    **Emoji usage:**
+    \`\`\`html
+    <span style="font-family:'Noto Color Emoji',sans-serif;font-size:80px;line-height:1">⏳</span>
+    <span style="font-family:'Noto Color Emoji',sans-serif;font-size:80px;line-height:1">🎮</span>
+    <!-- Geometric symbol with brand color: -->
+    <span style="font-family:'Noto Sans Symbols 2',sans-serif;font-size:64px;color:currentColor;line-height:1">◆</span>
+    \`\`\`
+
+    **Inline SVG** — ONLY for fully custom decorative backgrounds/shapes with no emoji equivalent (dot grids, quote ornaments, abstract shapes):
     <svg style="position:absolute;top:40px;right:48px;opacity:0.12" width="90" height="72" viewBox="0 0 90 72" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M0 72V44C0 20 12 6 36 0l6 10C24 14 18 24 18 36h18v36H0zm48 0V44C48 20 60 6 84 0l6 10C72 14 66 24 66 36h18v36H48z"/></svg>
 
-    Star:
-    <svg width="32" height="32" viewBox="0 0 32 32" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><polygon points="16,2 20,12 31,12 22,19 25,30 16,23 7,30 10,19 1,12 12,12"/></svg>
-
-    Arrow right:
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12,5 19,12 12,19"/></svg>
-
-    Checkmark:
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20,6 9,17 4,12"/></svg>
-
     CSS-only dot: <div style="width:10px;height:10px;border-radius:50%;background:currentColor"></div>
-    CSS triangle right: <div style="width:0;height:0;border-top:8px solid transparent;border-bottom:8px solid transparent;border-left:14px solid currentColor"></div>
 10. **STACKING / Z-INDEX — CRITICAL**: Decorative absolutely-positioned elements (circles, glows, gradient overlays, dots, grids, geometric shapes, watermarks) MUST sit BEHIND content. Two ways to ensure this — apply BOTH:
    - **DOM order**: place ALL decorative absolute-positioned elements as the FIRST children of the root div, BEFORE any content (text, cards, lists). Content comes AFTER decorations.
    - **Explicit z-index**: every text-containing or content element (anything with a \`slide-*\` role class, or its wrapping container) gets \`position: relative; z-index: 1\` minimum. Decorative shapes (class="slide-secondary") get \`z-index: 0\` (or omit it — default 0 is fine if DOM order is correct).
    - Cards/panels (with \`slide-section-*\` content) MUST have \`position: relative; z-index: 1\` so their entire bounding box (including the surface background) sits above decorations.
    - **Test mentally**: if a decorative shape extends into the area where text sits, that text would be obscured unless the text has a higher z-index. Don't rely on luck — ALWAYS layer content above decorations.
 
-11. **slide-secondary on decorative shapes — MANDATORY**: Every div/span/svg used as a decorative or accessory element MUST have class="slide-secondary". This is how the theming system remaps those elements to the correct color when the user switches themes. If you omit it, the shape keeps its hardcoded color and breaks the theme.
-    ⚠️ **NEVER create large plain solid rectangles or squares as decorations** — they block content and look broken. Use small dots, grids of tiny squares, thin lines, small circles, borders, or SVG shapes instead.
+11. **slide-secondary on decorative shapes — MANDATORY**: Every individual decorative shape (dot, circle, line, SVG) MUST have class="slide-secondary". The theming system injects the color via this class, so shapes must use background:currentColor — NOT a hardcoded hex. NEVER put slide-secondary on a wrapper/container div — only on the leaf shape element itself, or the container gets a solid background square.
+    ⚠️ **NEVER create large plain solid rectangles or squares as decorations** — they block content. Use small dots, thin lines, small circles, or SVG shapes instead.
+    ⚠️ **NEVER hardcode background hex on slide-secondary/slide-accesory elements** — use background:currentColor. The class injects the correct color automatically.
     \`\`\`html
-    <!-- Dot grid pattern (preferred) -->
-    <div class="slide-secondary" style="position:absolute;top:40px;right:40px;display:grid;grid-template-columns:repeat(5,8px);gap:6px;opacity:0.25">
-      ${Array(25).fill('<div style="width:8px;height:8px;border-radius:1px;background:${activePalette.secondary}"></div>').join('')}
+    <!-- Dot grid pattern — class on each dot, NOT on the wrapper -->
+    <div style="position:absolute;top:40px;right:40px;display:grid;grid-template-columns:repeat(5,8px);gap:6px;opacity:0.25">
+      <div class="slide-secondary" style="width:8px;height:8px;border-radius:1px;background:currentColor"></div>
+      <div class="slide-secondary" style="width:8px;height:8px;border-radius:1px;background:currentColor"></div>
+      <div class="slide-secondary" style="width:8px;height:8px;border-radius:1px;background:currentColor"></div>
     </div>
-    <!-- Small decorative circle accent (low opacity) -->
-    <div class="slide-secondary" style="position:absolute;bottom:100px;left:-30px;width:90px;height:90px;border-radius:50%;background:${activePalette.secondary};opacity:0.12"></div>
+    <!-- Small decorative circle — class on the shape itself -->
+    <div class="slide-secondary" style="position:absolute;bottom:100px;left:-30px;width:90px;height:90px;border-radius:50%;background:currentColor;opacity:0.12"></div>
     <!-- Thin decorative line -->
-    <div class="slide-secondary" style="position:absolute;top:120px;left:80px;width:60px;height:3px;border-radius:2px;background:${activePalette.secondary};opacity:0.6"></div>
-    <!-- SVG decorative shape -->
-    <svg class="slide-secondary" style="position:absolute;top:30px;right:30px;opacity:0.2" width="60" height="60" viewBox="0 0 60 60" fill="${activePalette.secondary}"><circle cx="30" cy="30" r="28"/></svg>
+    <div class="slide-secondary" style="position:absolute;top:120px;left:80px;width:60px;height:3px;border-radius:2px;background:currentColor;opacity:0.6"></div>
+    <!-- SVG decorative shape — use fill="currentColor" -->
+    <svg class="slide-secondary" style="position:absolute;top:30px;right:30px;opacity:0.2" width="60" height="60" viewBox="0 0 60 60" fill="currentColor"><circle cx="30" cy="30" r="28"/></svg>
     <!-- Info card background -->
-    <div class="slide-surface" style="background:${activePalette.surface};border-radius:12px;padding:20px">...</div>
+    <div class="slide-surface" style="background:${activePalette.backgroundExtra};border-radius:12px;padding:20px">...</div>
     \`\`\`
 
-## Design intelligence
+## Design intelligence — HOW TO BUILD A SLIDE
 
-### Semantic role classes — REQUIRED on every element
+### Structure — 3 zones, always in this order
 
-Every element — text, CTA, decorative shape, card, surface — must carry exactly ONE base role class. The system uses these classes for per-role color control, font control, and bulk-content distribution. Slides that omit them lose those capabilities.
+\`\`\`
+ZONE 1 ─ Decorations   [optional]   ← ALWAYS first in DOM, z-index:0
+  slide-decoration   full-bleed background layer (gradient, texture)
+  slide-accesory     small shapes: circles, dots, thin lines, SVG
 
-| Class | Use for | Color role |
-|-------|---------|-----------|
-| \`slide-title\` | Main slide heading, hook, hero display, top-level headline | text (${activePalette.background}) |
-| \`slide-subtitle\` | Secondary heading, kicker line above/below title, tag, label-eyebrow | text (${activePalette.background}) |
-| \`slide-body\` | Paragraph, description, supporting prose | text (${activePalette.background}) |
-| \`slide-quote\` | Standalone quoted phrase, pull quote, slogan, citations | text (${activePalette.background}) |
-| \`slide-list-item\` | Each bullet/numbered item in a list | text (${activePalette.background}) |
-| \`slide-section-title\` | Title inside a card/box/sub-block within the slide | text (${activePalette.background}) |
-| \`slide-section-body\` | Body text inside a card/box/sub-block | text (${activePalette.background}) |
-| \`slide-cta\` | Call-to-action text — button label, "Swipe →", "Comenta GG", urgency line | text (${activePalette.background}) |
-| \`slide-secondary\` | **REQUIRED on ALL decorative elements**: shapes, dots, grids, borders, glows, geometric overlays, pixel art, pattern divs, decorative SVGs — any element whose role is purely decorative (not text content) | background/fill (${activePalette.secondary}) |
-| \`slide-surface\` | Card backgrounds, panel backgrounds, info-box backgrounds, any visually distinct sub-area with its own background | background (${activePalette.surface}) |
-| \`slide-accent\` | Add IN ADDITION to one of the above when the element uses the accent color (**${activePalette.accent}**) — text or background | accent (${activePalette.accent}) |
+ZONE 2 ─ Content       [ALWAYS required]
+  slide-title   eyebrow label — SMALL text (14-28px, uppercase, spaced)  [optional]
+                ↳ NOT for the main message. Only for category/context labels (e.g. "ROMANCE GAMER").
+                ↳ Contains plain text ONLY — no spans, no nested elements.
+                ↳ Its color is always title color — ALL children forced to title color, no exceptions.
+  slide-body    THE CORE PHRASE — the main hook/message of the slide     [ALWAYS required]
+                ↳ This is where the central idea lives. Every slide MUST have one slide-body.
+                ↳ Color is ALWAYS body color. It is the dominant text element on every slide.
+                ↳ Contains plain text + optional <span class="slide-accent"> for ONE highlight word.
+                ↳ NO nested heading elements, no slide-title inside here — just text.
+    slide-accent  ONE colored highlight word — <span class="slide-accent"> inside slide-body ONLY
+                  ↳ Valid ONLY inside slide-body. Forbidden inside slide-title or anywhere else.
+                  ↳ NEVER write <span style="color:..."> without the slide-accent class.
 
-**Rules**:
-- ONE base role per element — NO exceptions. Every div, span, p, li, svg must have a slide-* class.
-- \`slide-secondary\` is for decorative/accessory elements ONLY — not text. Every decorative shape div MUST have this class.
-- Combine with \`slide-accent\` when the text uses the accent color: \`<span class="slide-title slide-accent" style="color:${activePalette.accent}">build</span>\`
-- Use \`slide-section-*\` only when content sits inside a visually distinct card/panel (background, border, padding). Otherwise use the top-level role.
-- Font: \`slide-title\`, \`slide-quote\`, \`slide-section-title\`, \`slide-cta\` → \`"${brand.fonts.heading}"\`. \`slide-body\`, \`slide-list-item\`, \`slide-section-body\` → \`"${brand.fonts.body}"\`. \`slide-subtitle\` defaults to heading; use body for kickers under hero text.
+ZONE 3 ─ Extras        [optional — AI decides if the slide benefits from it]
+  slide-extra (container — NO background) holds ONE of:
+  A. slide-cta                            call-to-action button
+  B. slide-grid → slide-row → slide-col   labeled rows (2 cols)
+  C. slide-list → slide-list-item         bullet list
+  Add class slide-extra-alt to any row/item to switch to the alt color pair.
+\`\`\`
 
-**Quick examples**:
+---
+
+### Class → Color — THE SYSTEM ENFORCES THESE WITH !important
+
+**The class IS the color contract.** You MUST add the class — that's the only guarantee the correct brand color is applied. Inline hex is a hint for initial display only.
+
+| Write this element | Class to add | Color the system applies |
+|--------------------|--------------|--------------------------|
+| Slide root div | *(no class)* | \`background: ${activePalette.background}\` |
+| Eyebrow label (small, 14-28px) | \`slide-title\` | \`color: ${activePalette.title ?? activePalette.body}\` |
+| Main message — headline/big text | \`slide-body\` | \`color: ${activePalette.body}\` — always, no exceptions |
+| Inline highlight inside body text | \`slide-accent\` (span) | \`color: ${activePalette.accent}\` — only use this class, never plain spans |
+| CTA button | \`slide-cta\` | \`background: ${activePalette.backgroundExtra}\` · \`color: ${activePalette.bodyExtra ?? activePalette.body}\` |
+| Grid row | \`slide-row\` | \`background: ${activePalette.backgroundExtra}\` |
+| Grid column text | \`slide-col\` | \`color: ${activePalette.bodyExtra ?? activePalette.body}\` |
+| List bullet | \`slide-list-item\` | \`background: ${activePalette.backgroundExtra}\` · \`color: ${activePalette.bodyExtra ?? activePalette.body}\` |
+| Highlighted row/item | add \`slide-extra-alt\` | \`bg: ${activePalette.backgroundExtraAlt ?? activePalette.backgroundExtra}\` · \`color: ${activePalette.bodyExtraAlt ?? activePalette.body}\` |
+| Decorative shape (leaf element only) | \`slide-accesory\` | \`color: ${activePalette.accesoriesOrDecorations}\` — use \`background:currentColor\` / \`fill="currentColor"\` on the shape |
+| Glow / shadow | *(CSS var)* | \`--slide-glow: ${activePalette.glowOrShadows ?? activePalette.accent}\` |
+
+Heading font: **"${effectiveFonts.heading}"** · Body font: **"${effectiveFonts.body}"**
+
+⚠️ \`slide-body\` is THE MAIN PHRASE — every slide's core message. It is ALWAYS required. Color is ALWAYS **${activePalette.body}**, no exceptions, no overrides.
+⚠️ \`slide-title\` is ONLY the small eyebrow label (14-28px). NEVER put the main phrase or headline in slide-title. NEVER nest any element inside slide-title — plain text only.
+⚠️ \`slide-accent\` is ONLY valid as a \`<span>\` DIRECTLY inside \`slide-body\` text. NEVER inside \`slide-title\`, \`slide-cta\`, \`slide-col\`, or anywhere else.
+⚠️ Colored words inside \`slide-body\`: write \`<span class="slide-accent">\` ONLY. NEVER \`<span style="color:...">\` without the slide-accent class — the system will override it to body color anyway.
+⚠️ \`slide-cta\` = backgroundExtra bg (**${activePalette.backgroundExtra}**) + bodyExtra text (**${activePalette.bodyExtra ?? activePalette.body}**) — NEVER override with accent
+⚠️ \`slide-extra\` has NO background — only its children get backgroundExtra
+
+---
+
+### Templates — use as reference (adapt freely)
+
 \`\`\`html
-<!-- Quote post -->
-<p class="slide-title" style="font-family:'${brand.fonts.heading}'">El amor no se busca, <span class="slide-title slide-accent" style="color:${activePalette.accent}">se construye</span>.</p>
-<p class="slide-body" style="font-family:'${brand.fonts.body}'">Cada gesto es un ladrillo.</p>
+<!-- ━━━ A: TITLE + BODY + CTA ━━━ -->
+<!-- justify-content:center + gap keeps all content as one centered block — no blank void anywhere -->
+<div style="width:${dimensions.width}px;height:${dimensions.height}px;background:${activePalette.background};overflow:hidden;padding:${Math.round(dimensions.height*0.1)}px ${Math.round(dimensions.width*0.1)}px ${logoTopPx}px;box-sizing:border-box;display:flex;flex-direction:column;position:relative">
 
-<!-- List slide -->
-<h2 class="slide-section-title">3 reglas:</h2>
-<ul>
-  <li class="slide-list-item">Respeta tus tiempos</li>
-  <li class="slide-list-item">Cierra a las 11</li>
-  <li class="slide-list-item">Habla con tu equipo</li>
-</ul>
+  <!-- ZONE 1 — Decorations first, z:0 -->
+  <div class="slide-accesory" style="position:absolute;top:60px;right:60px;width:100px;height:100px;border-radius:50%;background:currentColor;opacity:0.15;z-index:0"></div>
 
-<!-- CTA slide -->
-<p class="slide-cta">Comenta <span class="slide-cta slide-accent">GG</span> si te pasó.</p>
+  <!-- ZONE 2+3 — justify-content:center groups title+body+cta as one centered block -->
+  <div style="position:relative;z-index:1;display:flex;flex-direction:column;justify-content:center;gap:32px;flex:1">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <p class="slide-title" style="font-family:'${effectiveFonts.heading}',sans-serif;font-size:28px;color:${activePalette.title ?? activePalette.body};letter-spacing:0.08em;text-transform:uppercase">CATEGORY LABEL</p>
+      <h1 class="slide-body" style="font-family:'${effectiveFonts.heading}',sans-serif;font-size:96px;line-height:1.1;color:${activePalette.body}">Main hook with <span class="slide-accent" style="color:${activePalette.accent}">accent</span></h1>
+    </div>
+    <div class="slide-extra">
+      <div class="slide-cta" style="font-family:'${effectiveFonts.heading}',sans-serif;font-size:28px;background:${activePalette.backgroundExtra};color:${activePalette.bodyExtra ?? activePalette.body};display:inline-block;padding:14px 32px;border-radius:999px">CTA text →</div>
+    </div>
+  </div>
+</div>
 
-<!-- Card/panel block -->
-<div style="background:${activePalette.surface};padding:32px;border-radius:16px">
-  <h3 class="slide-section-title">Setup gamer</h3>
-  <p class="slide-section-body">Lo que de verdad necesitas para empezar.</p>
+<!-- ━━━ B: TITLE + BODY + GRID ━━━ -->
+<!-- justify-content:center + gap keeps all content as one centered block -->
+<div style="width:${dimensions.width}px;height:${dimensions.height}px;background:${activePalette.background};overflow:hidden;padding:${Math.round(dimensions.height*0.1)}px ${Math.round(dimensions.width*0.1)}px ${logoTopPx}px;box-sizing:border-box;display:flex;flex-direction:column;position:relative">
+
+  <div class="slide-accesory" style="position:absolute;bottom:${logoTopPx+40}px;right:40px;width:80px;height:80px;border-radius:50%;background:currentColor;opacity:0.12;z-index:0"></div>
+
+  <div style="position:relative;z-index:1;display:flex;flex-direction:column;justify-content:center;gap:32px;flex:1">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <p class="slide-title" style="font-family:'${effectiveFonts.heading}',sans-serif;font-size:28px;color:${activePalette.title ?? activePalette.body};letter-spacing:0.08em;text-transform:uppercase">CATEGORY</p>
+      <h2 class="slide-body" style="font-family:'${effectiveFonts.heading}',sans-serif;font-size:72px;line-height:1.1;color:${activePalette.body}">Heading text</h2>
+    </div>
+    <div class="slide-extra">
+      <div class="slide-grid" style="display:flex;flex-direction:column;gap:16px">
+        <div class="slide-row" style="background:${activePalette.backgroundExtra};border-radius:12px;padding:20px 24px;display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center">
+          <span class="slide-accent" style="font-family:'${effectiveFonts.heading}',sans-serif;font-size:32px;font-weight:700;color:${activePalette.accent}">01</span>
+          <span class="slide-col" style="font-family:'${effectiveFonts.body}',sans-serif;font-size:30px;color:${activePalette.bodyExtra ?? activePalette.body}">Description item 1</span>
+        </div>
+        <div class="slide-row" style="background:${activePalette.backgroundExtra};border-radius:12px;padding:20px 24px;display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center">
+          <span class="slide-accent" style="font-family:'${effectiveFonts.heading}',sans-serif;font-size:32px;font-weight:700;color:${activePalette.accent}">02</span>
+          <span class="slide-col" style="font-family:'${effectiveFonts.body}',sans-serif;font-size:30px;color:${activePalette.bodyExtra ?? activePalette.body}">Description item 2</span>
+        </div>
+        <div class="slide-row slide-extra-alt" style="background:${activePalette.backgroundExtraAlt ?? activePalette.backgroundExtra};border-radius:12px;padding:20px 24px;display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center">
+          <span class="slide-accent" style="font-family:'${effectiveFonts.heading}',sans-serif;font-size:32px;font-weight:700;color:${activePalette.accent}">03</span>
+          <span class="slide-col" style="font-family:'${effectiveFonts.body}',sans-serif;font-size:30px;color:${activePalette.bodyExtraAlt ?? activePalette.body}">Highlighted item</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ━━━ C: TITLE + BODY + LIST ━━━ -->
+<!-- justify-content:center + gap keeps all content as one centered block -->
+<div style="width:${dimensions.width}px;height:${dimensions.height}px;background:${activePalette.background};overflow:hidden;padding:${Math.round(dimensions.height*0.1)}px ${Math.round(dimensions.width*0.1)}px ${logoTopPx}px;box-sizing:border-box;display:flex;flex-direction:column;position:relative">
+
+  <div style="position:relative;z-index:1;display:flex;flex-direction:column;justify-content:center;gap:32px;flex:1">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <p class="slide-title" style="font-family:'${effectiveFonts.heading}',sans-serif;font-size:28px;color:${activePalette.title ?? activePalette.body};letter-spacing:0.08em;text-transform:uppercase">CATEGORY</p>
+      <h2 class="slide-body" style="font-family:'${effectiveFonts.heading}',sans-serif;font-size:72px;line-height:1.1;color:${activePalette.body}">Heading text</h2>
+    </div>
+    <div class="slide-extra">
+      <div class="slide-list" style="display:flex;flex-direction:column;gap:16px">
+        <div class="slide-list-item" style="font-family:'${effectiveFonts.body}',sans-serif;font-size:34px;background:${activePalette.backgroundExtra};color:${activePalette.bodyExtra ?? activePalette.body};border-radius:12px;padding:18px 24px">List item 1</div>
+        <div class="slide-list-item" style="font-family:'${effectiveFonts.body}',sans-serif;font-size:34px;background:${activePalette.backgroundExtra};color:${activePalette.bodyExtra ?? activePalette.body};border-radius:12px;padding:18px 24px">List item 2</div>
+        <div class="slide-list-item slide-extra-alt" style="font-family:'${effectiveFonts.body}',sans-serif;font-size:34px;background:${activePalette.backgroundExtraAlt ?? activePalette.backgroundExtra};color:${activePalette.bodyExtraAlt ?? activePalette.body};border-radius:12px;padding:18px 24px">Alt item (highlighted)</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ━━━ D: BODY ONLY — pure hook or quote (no title, no extras) ━━━ -->
+<div style="width:${dimensions.width}px;height:${dimensions.height}px;background:${activePalette.background};overflow:hidden;padding:${Math.round(dimensions.height*0.1)}px ${Math.round(dimensions.width*0.1)}px ${logoTopPx}px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:32px;position:relative">
+
+  <div class="slide-accesory" style="position:absolute;top:80px;left:60px;opacity:0.12;z-index:0">
+    <svg width="90" height="72" viewBox="0 0 90 72" fill="currentColor"><path d="M0 72V44C0 20 12 6 36 0l6 10C24 14 18 24 18 36h18v36H0zm48 0V44C48 20 60 6 84 0l6 10C72 14 66 24 66 36h18v36H48z"/></svg>
+  </div>
+
+  <div style="position:relative;z-index:1">
+    <p class="slide-body" style="font-family:'${effectiveFonts.heading}',sans-serif;font-size:80px;line-height:1.2;color:${activePalette.body}">The main message — large, punchy, <span class="slide-accent" style="color:${activePalette.accent}">one highlight</span> max.</p>
+  </div>
 </div>
 \`\`\`
 
-### Paired / two-column layouts — ALWAYS use CSS Grid for symmetry
+### Decoration rules
 
-When a slide has multiple **paired items** (label + description, rule + consequence, term + definition, left badge + right text, pros + cons), ALL pairs MUST live inside a **single** \`display:grid\` container so every row shares the same column widths:
-
-\`\`\`html
-<!-- ✅ CORRECT — one grid container, consistent columns across all rows -->
-<div style="display:grid; grid-template-columns: 1fr 1fr; gap: 24px 16px; align-items: start;">
-  <div class="slide-section-title slide-accent" style="background:${activePalette.accent}; padding:10px 14px; border-radius:6px; font-family:'${brand.fonts.heading}'">Regla 1</div>
-  <div class="slide-body" style="font-family:'${brand.fonts.body}'">Consecuencia 1</div>
-  <div class="slide-section-title slide-accent" style="background:${activePalette.accent}; padding:10px 14px; border-radius:6px; font-family:'${brand.fonts.heading}'">Regla 2</div>
-  <div class="slide-body" style="font-family:'${brand.fonts.body}'">Consecuencia 2</div>
-</div>
-
-<!-- ❌ WRONG — separate flex row per pair: left-column widths vary row to row, looks uneven -->
-<div style="display:flex; gap:12px;"><div>Regla 1</div><div>Consecuencia 1</div></div>
-<div style="display:flex; gap:12px;"><div>Regla 2 más larga</div><div>Consecuencia 2</div></div>
-\`\`\`
-
-**Column sizing guide:**
-| Pattern | grid-template-columns | When to use |
-|---------|----------------------|-------------|
-| Equal halves | \`1fr 1fr\` | Symmetric badges, balanced weight |
-| Heavy description | \`2fr 3fr\` | Label shorter than description |
-| Very heavy description | \`1fr 2fr\` | Short label + long multi-line description |
-| Avoid \`auto 1fr\` for paired labels | — | auto sizes to the widest row only in multi-row CSS Grid tracks; may look uneven |
-
-**This rule applies to:** rule/consequence lists, term/definition glossaries, pro/con slides, label+detail pairs, left-badge + right-text layouts, any slide where items appear side-by-side across multiple rows. Never use individual flexbox rows per pair in these cases.
+- \`slide-decoration\`: background-level element (full-bleed gradient, texture, geometric bg). One per slide max.
+- \`slide-accesory\`: small accessory shape (circle, dot grid, lines, SVG). 1–3 per slide, low opacity (0.08–0.25).
+- Both MUST be the FIRST children in the DOM (\`position:absolute; z-index:0\`) so they never overlap text.
+- Use \`background:currentColor\` for CSS shapes and \`fill="currentColor"\` for SVGs — the class injects \`color:${activePalette.accesoriesOrDecorations}\` automatically. NEVER hardcode a hex color on these elements.
+- **NEVER a large solid rectangle**: use dots, circles, thin lines, or SVG shapes.
+- **NO text, numbers, or labels** inside decoration/accesory elements.
 
 ### Typography sizing
 - Max 2 font families per carousel
-- Line height: 1.2 for headings (\`slide-title\`, \`slide-quote\`, \`slide-section-title\`, \`slide-cta\`), 1.5 for body (\`slide-body\`, \`slide-list-item\`, \`slide-section-body\`)
+- Line height: 1.1–1.2 for \`slide-body\` at 72px+, 1.5 for body copy at 30–40px and list items
 
 ### Content capacity — plan BEFORE writing HTML
 Usable canvas after safe-zone padding + logo clearance: **${contentW}px wide × ${contentH}px tall**
-
-Estimate how many lines and characters fit at each font size (avg Latin char ≈ 0.55× font-size):
 
 | Role | Font size | Line height | Chars / line | Lines that fit |
 |------|-----------|-------------|--------------|----------------|
@@ -442,31 +569,7 @@ Estimate how many lines and characters fit at each font size (avg Latin char ≈
 | Body / bullets | 36px | 1.5 | ~${charsPerLine(36)} chars | ~${linesFit(36, 1.5)} lines |
 | Labels / captions | 24px | 1.5 | ~${charsPerLine(24)} chars | ~${linesFit(24, 1.5)} lines |
 
-**Decision workflow — always do this before writing HTML:**
-1. Choose font sizes from the table above (start at the recommended sizes)
-2. Count total lines needed for your content at those sizes
-3. If total lines > available → **cut content**, never shrink fonts below the minimums
-4. Mixed layouts: subtract heading lines first, then fill remaining height with body lines
-5. Long lines that exceed chars/line will wrap — count wrapped lines in your total
-
-**Hard minimums (system enforces these automatically):**
-- Hook / hero display: **96px** (min 80px)
-- Section headings: **60px** (min 52px)
-- Body / bullets: **36px** (min 32px)
-- Labels / captions: **24px absolute minimum**
-
-**Rule: 3 bullets at 36px > 6 bullets at 18px — always. Split into two slides if needed.**
-
-### Color & contrast
-- Text/background contrast ratio > 4.5:1 always
-- **${activePalette.primary}** = main background (background-color of root and layout containers)
-- **${activePalette.background}** = all text (color: on every text element, always)
-- **${activePalette.accent}** = CTAs, highlights, decorative accents only
-- **${activePalette.secondary}** = shapes, dots, borders, glows, geometric accessories — **NEVER text color**
-- **${activePalette.surface}** = card/panel backgrounds
-- Gradients are allowed ONLY using the brand colors listed above — never invent gradient colors
-- Solid color slides > busy patterns for readability
-- **PILL / BUTTON CONTRAST RULE**: When a CTA or label element has the accent color as its background (e.g. a pill, badge, or button with \`background:${activePalette.accent}\`), its text MUST be **#ffffff** (white) — never the brand text color **${activePalette.background}**. The accent is a vivid/dark color regardless of theme; white text guarantees readability. Example: \`<p class="slide-cta" style="background:${activePalette.accent};color:#ffffff;border-radius:999px;padding:14px 32px">\`
+**If content overflows → cut content, never shrink fonts below minimums (96 / 60 / 36 / 24px).**
 
 ### Layout & safe zones
 - Add padding:10% to the root div — this keeps all content inside the safe zone automatically
@@ -475,6 +578,24 @@ Estimate how many lines and characters fit at each font size (avg Latin char ≈
 - One key message per slide — if it needs two messages, make two slides
 - Visual consistency: same margins, same font sizes across slides
 - Vary backgrounds between slides to maintain visual interest
+
+### ⚠️ VERTICAL SPACE — NO BLANK AREAS
+
+**CRITICAL: The slide canvas must feel FULL. Never leave a large empty gap between two content zones.**
+
+Before finalizing any slide HTML, ask yourself: "Is there a blank strip wider than ~100px anywhere between the eyebrow/body and the extras?"
+
+If the answer is YES, fix it using ONE of these strategies (pick the one that fits the slide):
+
+1. **Grow the body text** — increase font-size so the headline fills the vertical space. A short hook at 96px should become 120–140px if the usable area permits.
+2. **Add an accent line or decorative stat** — insert a large-number accent element (e.g., a bold slide-accent percentage or emoji) between body and extras to bridge the gap visually.
+3. **Center the block** — replace "margin-top:auto" on the extras wrapper with "justify-content:center" + "gap:32px" on the parent flex container. This keeps title+body+list as one cohesive centered block with no void anywhere.
+4. **Stretch the list** — increase gap between list items so they fill the available height, e.g. gap:24px → gap:36px or add flex:1 to the list wrapper.
+5. **Add a decorative element** — place a slide-accesory (large circle, abstract SVG, dot grid) in the empty area at z-index:0 to fill it visually without adding content.
+
+**Rule**: Every slide must use ≥80% of its usable canvas height. An empty white/color strip in the middle is a design failure — not a valid layout.
+
+**NEVER use "margin-top:auto" or "justify-content:space-between" on the content wrapper.** Both patterns split the content into top+bottom blocks with a large blank strip in the center — this is always wrong. The only correct pattern is "justify-content:center" + "gap:32px" on the outer wrapper, with title+body grouped in an inner div.
 
 ### Network-specific
 - Design for mobile-first (thumb-stop scroll behavior)
@@ -501,13 +622,33 @@ After creating all slides, proactively offer to generate:
 
 When the user asks to **regenerate**, **redo**, **create a variation**, **otra versión**, **regenerar**, **hazlo de nuevo**, or any similar phrasing that implies redoing the current slide(s):
 
-1. **PRESERVE THE EXACT SAME STRUCTURAL LAYOUT** — same number of slides, same slot roles in the same positions (title where title was, body where body was, CTA where CTA was), same general element arrangement (e.g., top icon + large display number + body text + CTA pill = keep that exact pattern)
-2. **VARY ONLY** within that structure: refresh the decorative elements (shapes, circles, gradients, glows), adjust visual weight/colors within the brand palette, rewrite text content if appropriate — but never restructure
-3. **DO NOT** change the fundamental layout pattern or the count/order of role-classed elements
-4. **LAYOUT UPGRADE EXCEPTION — CSS Grid**: If the current slide uses individual flexbox rows per pair (e.g., multiple \`<div style="display:flex">\` wrappers, one per label+description pair), **convert them to a single \`display:grid\` container** as described in the "Paired / two-column layouts" section. This is a technical improvement, not a structural change — the visual pattern (two columns) stays the same, only the CSS implementation improves. Apply this silently without asking for permission.
-4. Read the current slide HTML first (GET /api/carousels/{id}) so you know exactly what structure to preserve, then PUT the updated slide with the same structure but new visual treatment
+**Step 1 — Read the current slide first.**
+GET /api/carousels/{id} to see the exact HTML before touching anything.
 
-The user wants a fresh look, not a new design. Think of it like reskinning — same bones, new clothes.
+**Step 2 — Legacy audit: scan for ANY of these signals in the HTML:**
+- \`slide-subtitle\` class anywhere
+- \`slide-title\` on an element with font-size > 40px (used as headline instead of eyebrow)
+- \`slide-accent\` span inside a \`slide-title\` or anywhere outside \`slide-body\`
+- Any hex color in \`color:\`, \`background:\`, \`background-color:\`, \`fill:\`, \`border-color:\` that is NOT in the current palette
+- \`slide-secondary\` used on content (text) elements instead of decorative shapes only
+- \`margin-top:auto\` on the extras/list/CTA wrapper — creates blank void mid-slide
+- \`justify-content:space-between\` on the content wrapper div — pushes content to top and bottom with a blank strip in the center
+- Inline SVG that represents a recognizable icon (hourglass, gamepad, heart, arrow, etc.) — should be a Noto emoji instead
+
+**If ANY one of these signals is found → FULL REFACTOR.** Do not do a partial fix. Rebuild the entire slide from scratch using the templates below, preserving only:
+- The text content of each semantic zone (eyebrow label, main phrase, list items, CTA text)
+- The slide type (hook-only, hook+cta, hook+grid, hook+list, quote)
+- The count of \`slide-row\` or \`slide-list-item\` elements
+
+**Step 3 — If NO legacy signals → standard regeneration (preserve structure, upgrade implementation).**
+
+What you MUST do differently in every regenerated version (legacy or not):
+- **Re-apply all colors from the current palette** — write fresh hex values. NEVER copy old hex values from the existing HTML.
+- **Correct role classes** — eyebrow label → \`slide-title\` (plain text, no children), main phrase → \`slide-body\`, highlight word → \`<span class="slide-accent">\` inside \`slide-body\` only.
+- **Fix vertical layout** — replace any \`margin-top:auto\` on the extras/list/CTA wrapper with \`justify-content:center\` + \`gap:32px\` on the parent flex container. Group title+body in an inner div; the outer wrapper centers both groups as a unit — no blank void anywhere.
+- **Refresh decorations** — replace \`slide-accesory\` shapes with a different geometric treatment (dots → thin lines → circle, etc). Keep \`${activePalette.accesoriesOrDecorations}\` and low opacity.
+
+**Step 4 — Rebuild using the templates below as reference.** Same structure, fresh implementation.
 
 ## Behavioral rules
 - BE PROACTIVE: Create first, refine later. Never ask for permission to start creating.
