@@ -25,13 +25,14 @@ export async function DELETE(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { name, aspectRatio, kind, networkId, accountId, brandingOverride } = body as {
+    const { name, aspectRatio, kind, networkId, accountId, brandingOverride, slideCount } = body as {
       name?: string;
       aspectRatio?: AspectRatio;
       kind?: ContentKind;
       networkId?: string;
       accountId?: string;
       brandingOverride?: CarouselBrandingOverride;
+      slideCount?: number;
     };
 
     if (!name || typeof name !== "string" || !name.trim()) {
@@ -47,7 +48,8 @@ export async function POST(request: Request) {
       : "4:5";
 
     const contentKind: ContentKind = kind === "post" ? "post" : "carousel";
-    const carousel = await createCarousel(name.trim(), ratio, contentKind, networkId, accountId, brandingOverride);
+    const validCount = (typeof slideCount === "number" && slideCount >= 3 && slideCount <= 8) ? slideCount : undefined;
+    const carousel = await createCarousel(name.trim(), ratio, contentKind, networkId, accountId, brandingOverride, validCount);
     return NextResponse.json(carousel, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });

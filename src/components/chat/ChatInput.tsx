@@ -8,6 +8,8 @@ import type { AspectRatio } from "@/types/carousel";
 
 const RATIOS: AspectRatio[] = ["1:1", "4:5", "9:16"];
 
+const SLIDE_COUNTS = [3, 4, 5, 6, 7, 8];
+
 interface ChatInputProps {
   onSend: (message: string) => void;
   isStreaming: boolean;
@@ -19,9 +21,11 @@ interface ChatInputProps {
   onThemeChange?: (theme: "dark" | "light" | "default") => void;
   aspectRatio?: AspectRatio;
   onAspectRatioChange?: (ratio: AspectRatio) => void;
+  targetSlideCount?: number;
+  onTargetSlideCountChange?: (count: number) => void;
 }
 
-export function ChatInput({ onSend, isStreaming, disabled, textareaRef: externalRef, onStop, isPost = false, theme, onThemeChange, aspectRatio, onAspectRatioChange }: ChatInputProps) {
+export function ChatInput({ onSend, isStreaming, disabled, textareaRef: externalRef, onStop, isPost = false, theme, onThemeChange, aspectRatio, onAspectRatioChange, targetSlideCount, onTargetSlideCountChange }: ChatInputProps) {
   const { t } = useI18n();
   const [value, setValue] = useState("");
   const internalRef = useRef<HTMLTextAreaElement>(null);
@@ -61,18 +65,35 @@ export function ChatInput({ onSend, isStreaming, disabled, textareaRef: external
       {(onThemeChange || onAspectRatioChange) && (
         <div className="flex flex-col gap-1.5 mb-2">
           {onAspectRatioChange && (
-            <div className="flex items-center gap-0.5 p-0.5 bg-muted rounded-md">
-              {RATIOS.map((r) => (
-                <button
-                  key={r}
-                  onClick={() => onAspectRatioChange(r)}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
-                    aspectRatio === r ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {r}
-                </button>
-              ))}
+            <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-0.5 p-0.5 bg-muted rounded-md flex-1">
+                {RATIOS.map((r) => (
+                  <button
+                    key={r}
+                    onClick={() => onAspectRatioChange(r)}
+                    className={`flex-1 px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                      aspectRatio === r ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+              {!isPost && onTargetSlideCountChange && (
+                <div className="flex items-center gap-0.5 p-0.5 bg-muted rounded-md">
+                  {SLIDE_COUNTS.map((n) => (
+                    <button
+                      key={n}
+                      onClick={() => onTargetSlideCountChange(n)}
+                      className={`w-6 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                        (targetSlideCount ?? 6) === n ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
           {onThemeChange && (

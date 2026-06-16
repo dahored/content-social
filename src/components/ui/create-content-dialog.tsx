@@ -17,7 +17,7 @@ import type { Template } from "@/types/template";
 interface CreateContentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreate: (name: string, aspectRatio: AspectRatio, kind: ContentKind, networkId?: string, theme?: "dark" | "light" | "default") => void;
+  onCreate: (name: string, aspectRatio: AspectRatio, kind: ContentKind, networkId?: string, theme?: "dark" | "light" | "default", slideCount?: number) => void;
   onBulk?: () => void;
 }
 
@@ -32,6 +32,7 @@ export function CreateContentDialog({ open, onOpenChange, onCreate, onBulk }: Cr
   const [name, setName] = useState("");
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("4:5");
   const [theme, setTheme] = useState<"dark" | "light" | "default">("default");
+  const [slideCount, setSlideCount] = useState(6);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
 
@@ -59,7 +60,7 @@ export function CreateContentDialog({ open, onOpenChange, onCreate, onBulk }: Cr
   const handleCreate = () => {
     const trimmed = name.trim();
     if (!trimmed) return;
-    onCreate(trimmed, aspectRatio, kind, undefined, theme);
+    onCreate(trimmed, aspectRatio, kind, undefined, theme, kind === "carousel" ? slideCount : undefined);
     onOpenChange(false);
   };
 
@@ -228,6 +229,26 @@ export function CreateContentDialog({ open, onOpenChange, onCreate, onBulk }: Cr
                   </div>
                 </div>
               </div>
+              {kind === "carousel" && (
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">{t("slideCount")}</label>
+                  <div className="flex items-center gap-1.5">
+                    {[3, 4, 5, 6, 7, 8].map((n) => (
+                      <button
+                        key={n}
+                        onClick={() => setSlideCount(n)}
+                        className={`h-8 w-8 rounded-md text-sm font-medium border transition-colors cursor-pointer ${
+                          slideCount === n
+                            ? "bg-foreground text-background border-foreground"
+                            : "border-border text-muted-foreground hover:text-foreground hover:border-foreground/30"
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <Button variant="accent" className="w-full mt-2" disabled={!name.trim()} onClick={handleCreate}>
                 {kind === "post" ? t("createPost") : t("createCarousel")}
               </Button>

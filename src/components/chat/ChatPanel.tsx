@@ -29,8 +29,9 @@ interface ChatPanelProps {
   // Current values from the carousel (used to initialize local state)
   theme?: "dark" | "light" | "default";
   aspectRatio?: AspectRatio;
+  targetSlideCount?: number;
   // Called only when the user sends a message — not on every button click
-  onCommitChanges?: (ratio: AspectRatio, theme: "dark" | "light" | "default") => Promise<void>;
+  onCommitChanges?: (ratio: AspectRatio, theme: "dark" | "light" | "default", slideCount: number) => Promise<void>;
 }
 
 export function ChatPanel({
@@ -46,6 +47,7 @@ export function ChatPanel({
   silentSend,
   theme,
   aspectRatio,
+  targetSlideCount,
   onCommitChanges,
 }: ChatPanelProps) {
   const { t } = useI18n();
@@ -59,10 +61,12 @@ export function ChatPanel({
   // Local pending state — buttons update these, nothing changes in preview until send
   const [pendingRatio, setPendingRatio] = useState<AspectRatio>(aspectRatio ?? "4:5");
   const [pendingTheme, setPendingTheme] = useState<"dark" | "light" | "default">(theme ?? "default");
+  const [pendingSlideCount, setPendingSlideCount] = useState<number>(targetSlideCount ?? 6);
 
   // Sync if parent initializes async (carousel loads after mount)
   useEffect(() => { if (aspectRatio) setPendingRatio(aspectRatio); }, [aspectRatio]);
   useEffect(() => { if (theme) setPendingTheme(theme); }, [theme]);
+  useEffect(() => { if (targetSlideCount) setPendingSlideCount(targetSlideCount); }, [targetSlideCount]);
 
   useEffect(() => {
     const storedSession = localStorage.getItem(`chat-session-${carouselId}`);
@@ -110,7 +114,7 @@ export function ChatPanel({
 
       // Commit pending ratio/theme to the carousel before sending
       if (onCommitChanges) {
-        await onCommitChanges(pendingRatio, pendingTheme);
+        await onCommitChanges(pendingRatio, pendingTheme, pendingSlideCount);
       }
 
       setIsStreaming(true);
@@ -206,7 +210,7 @@ export function ChatPanel({
         onStreamEnd?.();
       }
     },
-    [isStreaming, sessionId, carouselId, onStreamStart, onStreamEnd, persistMessages, onCommitChanges, pendingRatio, pendingTheme]
+    [isStreaming, sessionId, carouselId, onStreamStart, onStreamEnd, persistMessages, onCommitChanges, pendingRatio, pendingTheme, pendingSlideCount]
   );
 
   useEffect(() => {
@@ -308,6 +312,8 @@ export function ChatPanel({
         onThemeChange={setPendingTheme}
         aspectRatio={pendingRatio}
         onAspectRatioChange={setPendingRatio}
+        targetSlideCount={pendingSlideCount}
+        onTargetSlideCountChange={setPendingSlideCount}
       />
     </div>
   );

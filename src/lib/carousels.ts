@@ -46,7 +46,8 @@ export async function createCarousel(
   kind: ContentKind = "carousel",
   networkId?: string,
   accountId?: string,
-  brandingOverride?: CarouselBrandingOverride
+  brandingOverride?: CarouselBrandingOverride,
+  targetSlideCount?: number
 ): Promise<Carousel> {
   const data = await load();
   const carousel: Carousel = {
@@ -64,6 +65,7 @@ export async function createCarousel(
     createdAt: now(),
     updatedAt: now(),
     ...(brandingOverride ? { brandingOverride } : {}),
+    ...(targetSlideCount ? { targetSlideCount } : {}),
   };
   data.carousels.push(carousel);
   await save(data);
@@ -72,7 +74,7 @@ export async function createCarousel(
 
 export async function updateCarousel(
   id: string,
-  updates: Partial<Pick<Carousel, "name" | "aspectRatio" | "tags" | "chatSessionId" | "caption" | "hashtags" | "publishHistory" | "brandingOverride" | "templateId" | "templateLocked" | "sourceGridId" | "bulkRunId" | "scheduledAt" | "generationPalette">>
+  updates: Partial<Pick<Carousel, "name" | "aspectRatio" | "tags" | "chatSessionId" | "caption" | "hashtags" | "publishHistory" | "brandingOverride" | "templateId" | "templateLocked" | "sourceGridId" | "bulkRunId" | "scheduledAt" | "generationPalette" | "targetSlideCount">>
 ): Promise<Carousel | null> {
   const data = await load();
   const idx = data.carousels.findIndex((c) => c.id === id);

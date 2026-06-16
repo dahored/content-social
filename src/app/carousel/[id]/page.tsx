@@ -18,8 +18,9 @@ import { SafeZoneOverlay } from "@/components/editor/SafeZoneOverlay";
 import { FullscreenPreview } from "@/components/editor/FullscreenPreview";
 import { StyleOverridePanel } from "@/components/editor/StyleOverridePanel";
 import { useI18n } from "@/lib/i18n/context";
+import { useBranding } from "@/lib/hooks/useBranding";
+import { resolveColors } from "@/lib/color-resolution";
 import type { Carousel, AspectRatio, CarouselBrandingOverride, Slide } from "@/types/carousel";
-import type { EffectiveBranding } from "@/types/account";
 import { computeSlideRendererProps } from "@/lib/slide-renderer-props";
 
 interface PageProps {
@@ -95,7 +96,7 @@ export default function CarouselEditorPage({ params }: PageProps) {
   const [showStylePanel, setShowStylePanel] = useState(() =>
     typeof window !== "undefined" ? localStorage.getItem("cs-style-open") === "1" : false
   );
-  const [effectiveBranding, setEffectiveBranding] = useState<EffectiveBranding | null>(null);
+  const effectiveBranding = useBranding();
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -107,7 +108,7 @@ export default function CarouselEditorPage({ params }: PageProps) {
   const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
   // Captures the active merged palette at render time so handleStreamEnd can persist it
   // without a stale closure — updated on every render via assignment below.
-  const generationPaletteRef = useRef<Record<string, string> | null>(null);
+  const generationPaletteRef = useRef<import("@/types/brand").BrandColors | null>(null);
 
 
   const fetchCarousel = useCallback(async () => {
@@ -157,15 +158,6 @@ export default function CarouselEditorPage({ params }: PageProps) {
     };
     load();
   }, [fetchCarousel, id]);
-
-  useEffect(() => {
-    const accountId = localStorage.getItem("activeAccountId");
-    if (!accountId) return;
-    fetch(`/api/branding?accountId=${accountId}`)
-      .then((r) => r.json())
-      .then((b) => setEffectiveBranding(b))
-      .catch(() => {});
-  }, []);
 
   useEffect(() => {
     if (!isGenerating) return;
@@ -325,17 +317,17 @@ export default function CarouselEditorPage({ params }: PageProps) {
 
   const activeTheme: "dark" | "light" | "default" = carousel.brandingOverride?.theme ?? "default";
 
-  // Compute the currently-active merged palette so handleStreamEnd can store it as generationPalette.
-  // This captures what the AI actually used so future theme switches do correct color substitution.
-  const activePaletteBase =
-    activeTheme === "light" ? (effectiveBranding?.colorsLight ?? effectiveBranding?.colors)
-    : activeTheme === "dark"  ? (effectiveBranding?.colorsDark  ?? effectiveBranding?.colors)
-    : effectiveBranding?.colors;
-  const carouselColorOv =
-    activeTheme === "light" ? carousel.brandingOverride?.colorsLight
-    : carousel.brandingOverride?.colors;
-  generationPaletteRef.current = activePaletteBase
-    ? { ...activePaletteBase, ...Object.fromEntries(Object.entries(carouselColorOv ?? {}).filter(([, v]) => v)) }
+  // Snapshot of the currently-active merged palette — stored as generationPalette after AI generation
+  // so future theme switches can do correct color substitution even if brand palette is updated later.
+  generationPaletteRef.current = effectiveBranding
+    ? resolveColors(
+        effectiveBranding.colors,
+        effectiveBranding.colorsDark,
+        effectiveBranding.colorsLight,
+        carousel.brandingOverride,
+        undefined,
+        activeTheme
+      )
     : null;
 
   // Per-theme logo options for the StyleOverridePanel logo picker.
@@ -467,10 +459,18 @@ export default function CarouselEditorPage({ params }: PageProps) {
               }}
               theme={carousel.brandingOverride?.theme ?? "default"}
               aspectRatio={carousel.aspectRatio}
-              onCommitChanges={async (ratio, theme) => {
+              targetSlideCount={carousel.targetSlideCount}
+              onCommitChanges={async (ratio, theme, slideCount) => {
                 if (ratio !== carousel.aspectRatio) await handleAspectChange(ratio);
                 if (theme !== (carousel.brandingOverride?.theme ?? "default")) {
                   await handleBrandingOverrideChange({ ...(carousel.brandingOverride ?? {}), theme });
+                }
+                if (slideCount !== carousel.targetSlideCount) {
+                  await fetch(`/api/carousels/${carousel.id}`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ targetSlideCount: slideCount }),
+                  });
                 }
               }}
             />
@@ -655,6 +655,7 @@ export default function CarouselEditorPage({ params }: PageProps) {
             colorSubstitution={activeSlideProps?.colorSubstitution}
             fontSubstitution={activeSlideProps?.fontSubstitution}
             accentOverride={activeSlideProps?.accentOverride}
+            effectivePalette={activeSlideProps?.effectivePalette}
           />
         </div>
 
@@ -677,9 +678,15 @@ export default function CarouselEditorPage({ params }: PageProps) {
             brandFonts={effectiveBranding.fonts}
             brandFontsDark={effectiveBranding.fontsDark}
             brandFontsLight={effectiveBranding.fontsLight}
+            brandWatermarkMode={effectiveBranding.watermarkMode}
+            brandWatermarkText={effectiveBranding.watermarkText}
+            brandWatermarkTextColor={effectiveBranding.watermarkTextColor}
+            brandWatermarkTextColorDark={effectiveBranding.watermarkTextColorDark}
+            brandWatermarkTextColorLight={effectiveBranding.watermarkTextColorLight}
             themeLogos={themeLogos}
             brandDefaultLogoPaths={brandDefaultLogoPaths}
             override={carousel.brandingOverride ?? {}}
+            onCarouselOverrideChange={handleBrandingOverrideChange}
             onClose={() => setShowStylePanel(false)}
             activeSlide={activeSlideData}
             onSlideOverrideChange={handleSlideOverrideChange}
