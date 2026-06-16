@@ -17,6 +17,7 @@ interface SlideRendererProps {
   fontSubstitution?: FontSubstitution;
   customBackground?: string;
   accentOverride?: string;
+  effectivePalette?: Record<string, string>;
 }
 
 export function SlideRenderer({
@@ -30,6 +31,7 @@ export function SlideRenderer({
   fontSubstitution,
   customBackground,
   accentOverride,
+  effectivePalette,
 }: SlideRendererProps) {
   const outerRef = useRef<HTMLDivElement>(null);
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
@@ -42,9 +44,10 @@ export function SlideRenderer({
       fontSubstitution,
       customBackground,
       accentOverride,
+      effectivePalette,
       baseHref: typeof window !== "undefined" ? window.location.origin + "/" : undefined,
     }),
-    [html, aspectRatio, logoConfig, colorSubstitution, fontSubstitution, customBackground, accentOverride]
+    [html, aspectRatio, logoConfig, colorSubstitution, fontSubstitution, customBackground, accentOverride, effectivePalette]
   );
 
   const [blobUrl, setBlobUrl] = useState<string | null>(null);

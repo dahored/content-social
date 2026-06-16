@@ -41,10 +41,11 @@ export function FullscreenPreview({
   const { t } = useI18n();
   const slide = slides[activeIndex];
   const activeSlideProps = perSlideProps?.[activeIndex];
-  const resolvedLogoConfig      = activeSlideProps?.logoConfig      ?? logoConfig;
+  const resolvedLogoConfig      = activeSlideProps?.logoConfig        ?? logoConfig;
   const resolvedColorSub        = activeSlideProps?.colorSubstitution ?? colorSubstitution;
   const resolvedFontSub         = activeSlideProps?.fontSubstitution  ?? fontSubstitution;
   const resolvedAccentOverride  = activeSlideProps?.accentOverride    ?? accentOverride;
+  const resolvedEffectivePalette = activeSlideProps?.effectivePalette;
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -99,6 +100,7 @@ export function FullscreenPreview({
               colorSubstitution={resolvedColorSub}
               fontSubstitution={resolvedFontSub}
               accentOverride={resolvedAccentOverride}
+              effectivePalette={resolvedEffectivePalette}
             />
           )}
 

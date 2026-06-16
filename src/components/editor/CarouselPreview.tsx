@@ -21,6 +21,7 @@ interface CarouselPreviewProps {
   fontSubstitution?: FontSubstitution;
   customBackground?: string;
   accentOverride?: string;
+  effectivePalette?: Record<string, string>;
 }
 
 export function CarouselPreview({
@@ -36,6 +37,7 @@ export function CarouselPreview({
   fontSubstitution,
   customBackground,
   accentOverride,
+  effectivePalette,
 }: CarouselPreviewProps) {
   const { t } = useI18n();
   const slide = slides[activeIndex];
@@ -110,6 +112,7 @@ export function CarouselPreview({
             fontSubstitution={fontSubstitution}
             customBackground={customBackground}
             accentOverride={accentOverride}
+            effectivePalette={effectivePalette}
           />
         </div>
 

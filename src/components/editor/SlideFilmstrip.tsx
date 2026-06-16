@@ -58,6 +58,7 @@ function SortableSlideThumb({
   fontSubstitution,
   customBackground,
   accentOverride,
+  effectivePalette,
 }: {
   slide: Slide;
   index: number;
@@ -73,6 +74,7 @@ function SortableSlideThumb({
   fontSubstitution?: FontSubstitution;
   customBackground?: string;
   accentOverride?: string;
+  effectivePalette?: Record<string, string>;
 }) {
   const { t } = useI18n();
   const {
@@ -122,6 +124,7 @@ function SortableSlideThumb({
           fontSubstitution={fontSubstitution}
           customBackground={customBackground}
           accentOverride={accentOverride}
+          effectivePalette={effectivePalette}
         />
         {/* Per-slide override indicator dot */}
         {slide.styleOverride && (
@@ -251,6 +254,7 @@ export function SlideFilmstrip({
                 colorSubstitution={slideSubstitutions?.[slide.id]?.colorSubstitution ?? colorSubstitution}
                 fontSubstitution={slideSubstitutions?.[slide.id]?.fontSubstitution ?? fontSubstitution}
                 accentOverride={slideSubstitutions?.[slide.id]?.accentOverride}
+                effectivePalette={slideSubstitutions?.[slide.id]?.effectivePalette}
               />
             ))}
           </SortableContext>
