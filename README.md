@@ -1,144 +1,141 @@
-# images-social-media-posters
+# Content Studio
 
-### Estudio local para crear posts de redes sociales con IA — multi-marca, multi-cuenta, multi-red.
+### Local-first AI studio for social media content — multi-brand, multi-account, multi-network.
 
-**Chatea con Claude. Diseña posts y carruseles. Publica a Telegram o exporta a PNG.**
+**Chat with Claude. Generate posts and carousels. Publish to Telegram or export pixel-perfect PNGs.**
 
-Fork extendido de [Open Carrusel](https://github.com/Hainrixz/open-carrusel), evolucionado para manejar **múltiples marcas con múltiples cuentas en múltiples redes sociales**.
-
----
-
-## ¿Qué hace distinto a este fork?
-
-El Open Carrusel original es un constructor brillante de carruseles de Instagram para una sola marca. Este fork lo lleva más allá para creadores que manejan varios proyectos al mismo tiempo:
-
-- **Multi-marca y multi-cuenta** — gestiona todas tus marcas (ej. proyecto personal, agencia, cuentas de clientes) con el patrón de organización de Meta Business Suite: marcas que agrupan cuentas, cuentas que viven en redes concretas.
-- **Multi-red social** — Instagram, Facebook, TikTok, LinkedIn, X, Pinterest incluidas de fábrica. Añade cualquier red custom desde la UI con sus propias dimensiones.
-- **Posts de una imagen además de carruseles** — no todo es carrusel; a veces solo quieres un post único.
-- **Publicación a Telegram** — configura un bot una vez y manda tus posts/carruseles directo a tu chat, canal privado, o grupo de equipo.
-- **Todo dinámico** — añades marcas, cuentas, redes sin tocar código. Los IDs son opacos, los nombres son datos.
-
-Todo lo demás del original se preserva: local-first, open source MIT, Claude CLI como agente, slides como HTML, export pixel-perfect con Puppeteer.
+> All your content, brands, and data stay on your machine. No subscriptions. No SaaS lock-in.
 
 ---
 
-## Estado del proyecto
+## What is Content Studio?
 
-🚧 **En desarrollo activo.** Este fork sigue el [`ROADMAP.md`](./ROADMAP.md) con 5 fases principales:
+Content Studio is a self-hosted design studio that lets you manage all your social media brands and accounts in one place — and use AI to generate beautiful, on-brand carousels and posts in seconds.
 
-1. Single-image posts ← *próxima*
-2. Catálogo dinámico de redes
-3. Marcas y cuentas (la migración grande)
-4. Destino Telegram
-5. Pulido y detalles de workflow
+You describe what you want in plain language. Claude understands your brand identity, the target network, the format, and the dimensions — and builds the slides for you. You review, tweak, and publish.
 
-Mientras tanto, el código base hereda **toda la funcionalidad de Open Carrusel** y funciona igual que el original.
+---
+
+## Features
+
+### Multi-brand workspace
+Organize your work the way agencies and creators actually think: **Brands → Accounts → Content**. Add as many brands as you need, each with its own identity (colors, fonts, logo, style keywords). Each brand can have multiple accounts across different networks.
+
+### AI-powered generation
+Chat naturally with Claude: *"Make me a 6-slide carousel about morning routines for LinkedIn, dark theme"*. The AI knows your brand colors, fonts, logo placement, target network dimensions, and content format. It generates every slide and offers to write your caption and hashtags too.
+
+### Carousels + single posts
+Create multi-slide carousels (2–10 slides) or single-image posts. Both formats support all major aspect ratios and networks.
+
+### Brand identity enforcement
+Define your brand once. Every generated slide automatically uses your exact hex colors, Google Fonts, logo position, and style keywords — even across light, dark, and default themes. Override per-carousel when needed.
+
+### Template system
+Save any carousel as a reusable template. Lock the slot structure so the AI only replaces content, never breaks the layout.
+
+### Style presets
+Save visual design rules as named presets and reapply them across carousels with one click.
+
+### Multi-network catalog
+Instagram, Facebook, LinkedIn, TikTok, X (Twitter), Pinterest — included out of the box with correct dimensions per format and aspect ratio. Add any custom network from the UI.
+
+### Pixel-perfect export
+Exports PNGs at exact network dimensions via headless Chromium (Puppeteer). What you see in the preview is exactly what you export.
+
+### Publish to Telegram
+Configure a bot once, then send posts and carousels directly to any Telegram chat, channel, or group — with caption and hashtags included.
+
+### Local-first
+Your brands, accounts, content, and uploads are stored as plain JSON files on your machine. No cloud dependency, no account required, no data leaves your computer.
+
+---
+
+## How it works
+
+**1. Set up your brand**
+Add a brand with name, logo, colors, fonts, and style description. Connect accounts to specific networks.
+
+**2. Chat to create**
+Open a carousel or post and describe what you want. Claude generates all slides using your brand identity and the correct dimensions for the selected network.
+
+**3. Export or publish**
+Download a ZIP of PNGs, or send directly to Telegram. One click.
 
 ---
 
 ## Quickstart
 
-> Primer arranque: ~2 minutos (Puppeteer descarga Chromium la primera vez).
+> First run takes ~2 minutes — Puppeteer downloads Chromium once.
 
+**With Claude Code (recommended):**
 ```bash
-git clone https://github.com/dahored/images-social-media-posters.git
-cd images-social-media-posters
-claude           # abre Claude Code
-/start           # instala, siembra data, corre servidor, abre browser
+git clone https://github.com/dahored/content-studio.git
+cd content-studio
+claude        # opens Claude Code
+/start        # installs deps, seeds demo data, starts server, opens browser
 ```
 
-Si no usas Claude Code, el camino manual:
-
+**Without Claude Code:**
 ```bash
 npm run setup
 npm run dev
 ```
 
-Necesitas tener Node 20+ y [Claude Code](https://docs.anthropic.com/en/docs/claude-code) autenticado para que funcione el agente de chat interno. El editor y el export de PNGs funcionan sin Claude Code.
+Open [http://localhost:3000](http://localhost:3000).
+
+### Requirements
+- Node.js 20+
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) authenticated (required for AI chat; export and editor work without it)
 
 ---
 
-## Cómo funciona (versión corta)
+## Slash commands
 
-1. Seleccionas (o creas) una **marca** → dentro de ella seleccionas (o conectas) una **cuenta** en una red concreta.
-2. Dentro de la cuenta, creas un **post** (una imagen) o un **carrusel** (2-10 slides).
-3. Chateas con Claude: *"Hazme un post cuadrado con la oferta de 3x2 para el lanzamiento"*. Claude entiende la red, las dimensiones, el branding de esa cuenta.
-4. Previsualizas, ajustas slide por slide, reordenas.
-5. Le das **Publicar** y eliges destino: descargar ZIP de PNGs, o enviar a Telegram.
-
-Para la arquitectura técnica completa, ver [`CLAUDE.md`](./CLAUDE.md).
+| Command | What it does |
+|---|---|
+| `/start [port]` | Install + seed + run + open browser |
+| `/stop [port]` | Kill dev server |
+| `/reset` | Clear `/data/` and `/public/uploads/`, re-seed defaults |
+| `/doctor` | Environment diagnostics |
+| `/seed-demo` | Create a demo brand + accounts with sample content |
 
 ---
 
 ## Tech stack
 
-Mismo que el original:
-
-- **Framework**: Next.js 16 (Turbopack) + React 19
-- **Lenguaje**: TypeScript 5
-- **Estilos**: Tailwind CSS v4
-- **UI**: Radix UI, lucide-react
-- **Drag & drop**: @dnd-kit
-- **Agente IA**: Claude CLI como subproceso
-- **Export de imagen**: Puppeteer + Sharp
-- **Zipping**: Archiver
-- **Storage**: JSON + async-mutex
-- **Nuevo**: `ulid` para IDs opacos, `node-fetch` para la API de Telegram
-
----
-
-## Estructura
-
-Para la estructura completa de carpetas y la API, ver [`CLAUDE.md`](./CLAUDE.md).
-
-Resumen de dónde viven las cosas:
-
-- **Código**: `src/` (app, components, lib, types)
-- **Datos del usuario**: `data/` (gitignored — tus marcas, cuentas, posts, carruseles)
-- **Uploads**: `public/uploads/` (gitignored — logos, imágenes de referencia)
-- **Scripts**: `scripts/` (setup, doctor, migraciones, seeds)
-- **Docs para Claude Code**: `CLAUDE.md` + `ROADMAP.md`
-
----
-
-## Comandos (Claude Code slash commands)
-
-| Comando | Qué hace |
+| Layer | Technology |
 |---|---|
-| `/start [port]` | Instalar + seed + run + abrir browser |
-| `/stop [port]` | Matar dev server |
-| `/reset` | Borrar `/data/` y `/public/uploads/`, re-sembrar defaults |
-| `/doctor` | Diagnóstico del entorno |
-| `/seed-demo` | Crear marca + cuentas demo con contenido de ejemplo |
+| Framework | Next.js 16 (Turbopack) + React 19 |
+| Language | TypeScript 5 |
+| Styles | Tailwind CSS v4 |
+| AI agent | Claude CLI subprocess + SSE streaming |
+| Image export | Puppeteer + Sharp |
+| Storage | JSON files + async-mutex (atomic writes) |
+| UI primitives | Radix UI, lucide-react, @dnd-kit |
+| Publishing | Telegram Bot API |
 
 ---
 
-## Contribuir
+## Architecture
 
-PRs bienvenidas. Antes de abrir una PR:
+Content Studio follows a three-level hierarchy:
 
-- `npm run doctor` y `npm run build` deben pasar limpio
-- Seguir las convenciones del [`CLAUDE.md`](./CLAUDE.md)
-- No tocar `wrapSlideHtml()` en `src/lib/slide-html.ts` sin testear el round-trip preview ↔ export
+```
+Brand
+  └── Account (network-specific profile)
+        └── Posts / Carousels / Templates
+```
 
-Buenas primeras contribuciones: tasks del roadmap, más redes sociales en el catálogo seed, presets de branding para categorías comunes (gaming, fashion, tech), traducciones.
+Slides are stored as **body-level HTML** — no canvas, no proprietary DSL. The `wrapSlideHtml()` function is the single shared contract between the browser preview and the Puppeteer export, guaranteeing what-you-see-is-what-you-export fidelity.
 
----
-
-## Créditos
-
-Este proyecto es un fork de [**Open Carrusel**](https://github.com/Hainrixz/open-carrusel) por [Enrique Rocha / tododeia](https://www.tododeia.com), MIT License. Toda la arquitectura base (Claude CLI subprocess, `wrapSlideHtml`, JSON storage con async-mutex, export con Puppeteer, editor three-panel, CSS-first animations estilo Emil Kowalski) es trabajo del autor original.
-
-Las adiciones de este fork (modelo multi-brand / multi-account, catálogo dinámico de redes, posts de una sola imagen, destinos de publicación, integración con Telegram) están bajo la misma licencia MIT.
-
-**Si este fork te sirve:** también dale una estrella al [proyecto original](https://github.com/Hainrixz/open-carrusel) — es la forma de reconocer el trabajo en el que esto se basa.
+For the full data model, API routes, and contribution guide see [`CLAUDE.md`](./CLAUDE.md).
 
 ---
 
-## Licencia
+## License
 
-[MIT](./LICENSE) — haz lo que quieras con esto. Atribución apreciada, nunca requerida.
+[MIT](./LICENSE) — use it however you want.
 
 ---
 
-Construido por [MyAppCube](https://github.com/dahored) sobre los hombros de [tododeia](https://www.tododeia.com).
+*Built on the shoulders of [Open Carrusel](https://github.com/Hainrixz/open-carrusel) by [tododeia](https://www.tododeia.com) — the original concept of using Claude CLI + HTML slides + Puppeteer export. Extended into a full multi-brand studio.*
