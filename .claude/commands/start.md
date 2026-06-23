@@ -33,9 +33,9 @@ User-supplied port (optional): $ARGUMENTS
    - Cancel → stop.
 
 5. **Launch dev server in background** (only if not already running on `<port>`):
-   `PORT=<port> npm run dev > /tmp/open-carrusel-dev.log 2>&1 &` via Bash with `run_in_background: true`.
+   `PORT=<port> npm run dev > /tmp/content-social-dev.log 2>&1 &` via Bash with `run_in_background: true`.
 
-6. **Wait until ready.** Poll `curl -sf http://localhost:<port>` every 1s until 200 (60s cap). On timeout, run `tail -30 /tmp/open-carrusel-dev.log`, share the output, and stop.
+6. **Wait until ready.** Poll `curl -sf http://localhost:<port>` every 1s until 200 (60s cap). On timeout, run `tail -30 /tmp/content-social-dev.log`, share the output, and stop.
 
 7. **Open browser** based on Platform:
    - Darwin → `open http://localhost:<port>`
@@ -44,6 +44,6 @@ User-supplied port (optional): $ARGUMENTS
 
 8. **Report ready** in two lines (no more):
    > Open Carrusel is running at http://localhost:`<port>`.
-   > Logs: `tail -f /tmp/open-carrusel-dev.log` • Stop with `/stop`
+   > Logs: `tail -f /tmp/content-social-dev.log` • Stop with `/stop`
 
 Idempotency note: re-running `/start` on a healthy install is fast — the setup script skips already-installed deps and already-seeded data, and the port check skips the launch step if the server is already up.
