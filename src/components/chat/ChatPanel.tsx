@@ -6,6 +6,7 @@ import { ChatInput } from "./ChatInput";
 import { ReferenceImages } from "./ReferenceImages";
 import { AlertCircle, Plug } from "lucide-react";
 import { useI18n } from "@/lib/i18n/context";
+import { generateId } from "@/lib/utils";
 import type { ReferenceImage, AspectRatio } from "@/types/carousel";
 
 interface Message {
@@ -121,11 +122,11 @@ export function ChatPanel({
       onStreamStart?.();
 
       if (!options.silent) {
-        const userMsg: Message = { id: crypto.randomUUID(), role: "user", content: message };
+        const userMsg: Message = { id: generateId(), role: "user", content: message };
         setMessages((prev) => [...prev, userMsg]);
       }
 
-      const assistantId = crypto.randomUUID();
+      const assistantId = generateId();
       setMessages((prev) => [...prev, { id: assistantId, role: "assistant", content: "" }]);
 
       abortRef.current = new AbortController();

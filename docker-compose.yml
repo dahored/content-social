@@ -8,6 +8,7 @@ services:
     volumes:
       - .:/app
       - /app/node_modules
+      - /app/.next
       - ./data:/app/data
       - ./public/uploads:/app/public/uploads
       - ${HOME}/.claude:/root/.claude

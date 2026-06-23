@@ -25,4 +25,10 @@ fi
 
 mkdir -p /app/public/uploads
 
+# Turbopack creates symlinks in .next/dev/node_modules/ but on NAS-mounted
+# volumes those paths may exist as real directories from a previous run,
+# causing "Is a directory (os error 21)" panics. Remove them on every start
+# so Turbopack can recreate them as proper symlinks.
+rm -rf /app/.next/dev/node_modules 2>/dev/null || true
+
 exec "$@"
