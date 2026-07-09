@@ -248,7 +248,7 @@ export function StyleOverridePanel({
   ];
 
   return (
-    <div className="w-72 border-l border-border shrink-0 flex flex-col overflow-hidden bg-background">
+    <div className="oc-fade fixed top-14 bottom-0 right-0 z-40 w-[85vw] max-w-72 tb:static tb:top-auto tb:bottom-auto tb:right-auto tb:z-auto tb:w-72 tb:max-w-none border-l border-border shrink-0 flex flex-col overflow-hidden bg-background">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
         <span className="text-sm font-semibold">{t("slideStyle")}</span>

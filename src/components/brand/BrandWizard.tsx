@@ -265,7 +265,7 @@ export function BrandWizard({ onComplete, brandId, initialBrand }: BrandWizardPr
   const hasThemeSelector = contentTab !== "style";
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-8 w-full">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 w-full">
       {/* Header */}
       <div className="flex items-center gap-3 mb-8">
         <div className="h-10 w-10 rounded-xl bg-accent/10 flex items-center justify-center shrink-0">
@@ -335,7 +335,7 @@ export function BrandWizard({ onComplete, brandId, initialBrand }: BrandWizardPr
 
         {/* ── Main grid: controls + preview (only for non-style tabs) ── */}
         {contentTab !== "style" && (
-        <div className="grid grid-cols-[1fr_220px] gap-8 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-[1fr_220px] gap-6 md:gap-8 items-start">
 
           {/* Left: tab content */}
           <div className="space-y-7">
@@ -580,8 +580,8 @@ export function BrandWizard({ onComplete, brandId, initialBrand }: BrandWizardPr
             )}
           </div>
 
-          {/* Right: live preview (sticky) — only shown for Colores/Fuentes/Logo */}
-          <div className="sticky top-4 space-y-3">
+          {/* Right: live preview (sticky on desktop, inline on mobile) — only shown for Colores/Fuentes/Logo */}
+          <div className="static md:sticky md:top-4 space-y-3 max-w-72 md:max-w-none mx-auto md:mx-0 w-full">
             <div
               className="rounded-xl overflow-hidden shadow-lg flex flex-col justify-between w-full"
               style={{ aspectRatio: "4/5", background: previewBg }}

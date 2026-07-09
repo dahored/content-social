@@ -137,7 +137,7 @@ export default function BrandsPage() {
                         ) : (
                           <>
                             <p className="font-semibold text-sm">{brand.name}</p>
-                            <div className="flex items-center gap-2 mt-1">
+                            <div className="flex flex-wrap items-center gap-2 mt-1">
                               <Badge variant="secondary" className="text-[10px]">
                                 <User className="h-2.5 w-2.5 mr-1" />
                                 {brandAccounts.length} {brandAccounts.length === 1 ? t("account") : t("accountPlural")}

@@ -19,6 +19,11 @@
 }
 
 @theme inline {
+  /* Editor toolbar collapses to the mobile-style icon dropdown below this width —
+     wider than Tailwind's `lg` because the 320px chat panel and a 288px side drawer
+     can both be open next to it, eating into the center column's width. 80rem (not
+     75rem) leaves enough margin that the full desktop row still fits with both open. */
+  --breakpoint-tb: 80rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
@@ -90,6 +95,9 @@ body {
   transform: translate(-50%, -50%);
   /* Reset individual translate property (Tailwind v4 uses it) to prevent double-offset */
   translate: none;
+  /* Overrides each dialog's `w-full` so there's always a 1rem gutter on phones — their own
+     `max-w-*` Tailwind class is untouched and still caps width on larger screens. */
+  width: calc(100vw - 2rem);
 }
 [data-oc-dialog][data-state="open"] {
   animation: oc-dialog-in 200ms var(--ease-out-strong) both;

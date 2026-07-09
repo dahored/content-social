@@ -28,6 +28,7 @@ interface ContentSidebarProps {
   networkId?: string;
   isPost?: boolean;
   onRefresh?: () => void;
+  onClose?: () => void;
 }
 
 export function ContentSidebar({
@@ -37,6 +38,7 @@ export function ContentSidebar({
   networkId,
   isPost = false,
   onRefresh,
+  onClose,
 }: ContentSidebarProps) {
   const { t } = useI18n();
   const [caption, setCaption] = useState(initialCaption);
@@ -152,12 +154,19 @@ export function ContentSidebar({
     : "Instagram";
 
   return (
-    <div className="w-72 border-l border-border bg-surface shrink-0 flex flex-col overflow-hidden">
-      <div className="px-4 py-3 border-b border-border">
-        <h2 className="text-sm font-semibold">{t("captionAndHashtags")}</h2>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          {t("networkLimits", { network: networkLabel })}
-        </p>
+    <div className="oc-fade fixed top-14 bottom-0 right-0 z-40 w-[85vw] max-w-72 tb:static tb:top-auto tb:bottom-auto tb:right-auto tb:z-auto tb:w-72 tb:max-w-none border-l border-border bg-surface shrink-0 flex flex-col overflow-hidden">
+      <div className="flex items-start justify-between gap-2 px-4 py-3 border-b border-border">
+        <div>
+          <h2 className="text-sm font-semibold">{t("captionAndHashtags")}</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {t("networkLimits", { network: networkLabel })}
+          </p>
+        </div>
+        {onClose && (
+          <button onClick={onClose} className="tb:hidden shrink-0 text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
+            <X className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-5">

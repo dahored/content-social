@@ -132,7 +132,7 @@ export function AccountSelector({ onAccountChange }: AccountSelectorProps) {
   if (brands.length === 0) return null;
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative shrink-0">
       <button
         onClick={openDropdown}
         className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm hover:bg-muted transition-colors border border-border cursor-pointer"

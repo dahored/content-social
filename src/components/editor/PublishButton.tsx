@@ -232,9 +232,9 @@ export function PublishButton({ carouselId, carouselName, caption, hashtags, sli
 
   return (
     <>
-      <Button variant="outline" size="sm" disabled={slideCount === 0} className="gap-1.5" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="sm" disabled={slideCount === 0} className="gap-1.5 shrink-0" onClick={() => setOpen(true)}>
         <Send className="h-3.5 w-3.5" />
-        {t("publish")}
+        <span className="hidden tb:inline">{t("publish")}</span>
         <ChevronDown className="h-3 w-3 opacity-50" />
       </Button>
       <PublishDialog

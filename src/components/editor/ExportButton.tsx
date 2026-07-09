@@ -75,7 +75,7 @@ export function ExportButton({ carouselId, slideCount, isPost = false }: ExportB
   };
 
   return (
-    <Button onClick={handleExport} disabled={exporting || slideCount === 0} variant="accent" size="sm">
+    <Button onClick={handleExport} disabled={exporting || slideCount === 0} variant="accent" size="sm" className="shrink-0">
       <span
         key={exporting ? "exporting" : done ? "done" : "idle"}
         className="oc-enter-pop inline-flex items-center gap-2"
@@ -88,12 +88,12 @@ export function ExportButton({ carouselId, slideCount, isPost = false }: ExportB
         ) : done ? (
           <>
             <Check className="h-4 w-4" />
-            <span>{t("downloaded")}</span>
+            <span className="hidden tb:inline">{t("downloaded")}</span>
           </>
         ) : (
           <>
             <Download className="h-4 w-4" />
-            <span>{isPost ? t("exportPNG") : t("exportZIP")}</span>
+            <span className="hidden tb:inline">{isPost ? t("exportPNG") : t("exportZIP")}</span>
           </>
         )}
       </span>

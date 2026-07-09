@@ -35,7 +35,7 @@ function LanguageToggle() {
   ];
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative shrink-0">
       <Button
         variant="ghost"
         size="sm"
@@ -44,7 +44,7 @@ function LanguageToggle() {
         title={t("language")}
       >
         <Globe className="h-3.5 w-3.5" />
-        {locale.toUpperCase()}
+        <span className="hidden sm:inline">{locale.toUpperCase()}</span>
       </Button>
 
       {open && (
@@ -89,7 +89,7 @@ function SettingsDropdown() {
   ];
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative shrink-0">
       <Button
         variant="ghost"
         size="icon"
@@ -129,19 +129,20 @@ function MainNav() {
     { href: "/calendar", label: t("calendarNav"), icon: CalendarDays, active: isCalendar },
   ];
   return (
-    <nav className="flex items-center gap-0.5">
+    <nav className="flex items-center gap-0.5 shrink-0">
       {navItems.map(({ href, label, icon: Icon, active }) => (
         <Link
           key={href}
           href={href}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+          title={label}
+          className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
             active
               ? "bg-accent/10 text-accent"
               : "text-muted-foreground hover:text-foreground hover:bg-muted"
           }`}
         >
           <Icon className="h-3.5 w-3.5" />
-          {label}
+          <span className="hidden sm:inline">{label}</span>
         </Link>
       ))}
     </nav>
@@ -180,7 +181,7 @@ export function TopBar({
   };
 
   return (
-    <header className="h-14 border-b border-border bg-surface flex items-center px-4 gap-3 shrink-0">
+    <header className="h-14 border-b border-border bg-surface flex items-center px-2 sm:px-4 gap-1.5 sm:gap-3 shrink-0">
       {showBack && (
         <Link href={backHref}>
           <Button variant="ghost" size="icon" aria-label={t("backToDashboard")}>
@@ -188,10 +189,11 @@ export function TopBar({
           </Button>
         </Link>
       )}
-      <Link href="/" className="flex items-center gap-2 shrink-0 hover:opacity-80 transition-opacity">
+      {/* Bare logo mark — desktop-only on editor pages; on the dashboard the text link below carries its own icon instead, to avoid rendering the brand mark twice on narrow screens. */}
+      <Link href="/" className={`items-center gap-2 shrink-0 hover:opacity-80 transition-opacity ${title ? "hidden sm:flex" : "hidden"}`}>
         <Layers className="h-5 w-5 text-accent" />
       </Link>
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-2 min-w-0 overflow-hidden">
         {isEditing && editable ? (
           <input
             ref={inputRef}
@@ -217,10 +219,9 @@ export function TopBar({
               {title}
             </span>
           ) : (
-            <Link href="/" className="flex items-center gap-2 shrink-0 hover:opacity-80 transition-opacity">
-              <span
-                className={`font-semibold text-sm truncate`}
-              >
+            <Link href="/" className="flex items-center gap-2 min-w-0 hover:opacity-80 transition-opacity">
+              <Layers className="h-5 w-5 text-accent shrink-0" />
+              <span className="font-semibold text-sm truncate">
                 {t("contentStudio")}
               </span>
             </Link>
