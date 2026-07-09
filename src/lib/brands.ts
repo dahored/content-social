@@ -24,8 +24,28 @@ const DEFAULT_FONTS: BrandFonts = {
   body: "Inter",
 };
 
+// Backfills brand color palettes read from disk that predate a later field being added
+// to BrandColors (e.g. brands created before backgroundExtra/titleExtraAlt/etc. existed).
+// Without this, a missing key surfaces downstream as `undefined.toLowerCase()` deep in
+// slide-html.ts's color substitution — this is the single point where brand data enters
+// the app, so it's the right place to guarantee every BrandColors field is populated.
+function normalizeColors(colors: BrandColors | undefined): BrandColors | undefined {
+  if (!colors) return undefined;
+  return { ...DEFAULT_COLORS, ...colors };
+}
+
+function normalizeBrand(brand: Brand): Brand {
+  return {
+    ...brand,
+    colors: normalizeColors(brand.colors) ?? { ...DEFAULT_COLORS },
+    colorsDark: normalizeColors(brand.colorsDark),
+    colorsLight: normalizeColors(brand.colorsLight),
+  };
+}
+
 async function load(): Promise<BrandsData> {
-  return readDataSafe<BrandsData>(FILE, { brands: [] });
+  const data = await readDataSafe<BrandsData>(FILE, { brands: [] });
+  return { ...data, brands: data.brands.map(normalizeBrand) };
 }
 
 async function save(data: BrandsData): Promise<void> {
