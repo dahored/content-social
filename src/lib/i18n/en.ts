@@ -237,9 +237,11 @@ export const en = {
   retry: "Retry",
   bulkViewPostGrid: "View Post Grid",
   saveAsTemplate: "Save as template",
+  saveTemplate: "Save template",
   deleteCarouselLabel: "Delete carousel",
   hideChat: "Hide Chat",
   showChat: "Show Chat",
+  moreActions: "More actions",
   hideInfo: "Hide Info",
   showInfo: "Show Info",
   savedTemplate: "Saved!",
@@ -368,6 +370,7 @@ export const en = {
   viewAll: "View all",
   download: "Download",
   copyToClipboard: "Copy to clipboard",
+  copyToClipboardUnavailable: "Copy unavailable — open this app via localhost or HTTPS to enable clipboard access",
   copyText: "Copy text",
   you: "You",
   agentAI: "AI Agent",
@@ -504,6 +507,8 @@ export const en = {
   nextSlide: "Next slide",
   goToSlide: "Go to slide {n}",
   deleteTemplate: "Delete template",
+  editTemplate: "Edit template",
+  onlyCreatorCanDelete: "Only the account that created this global template can delete it",
 
   // CreateCarouselDialog (legacy, keep in sync)
   newCarouselDialogTitle: "New Carousel",

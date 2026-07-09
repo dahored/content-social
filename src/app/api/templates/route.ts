@@ -12,10 +12,11 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { carouselId, name, description } = body as {
+    const { carouselId, name, description, createdByAccountId } = body as {
       carouselId?: string;
       name?: string;
       description?: string;
+      createdByAccountId?: string;
     };
 
     if (!carouselId) {
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const template = await saveAsTemplate(carousel, name, description);
+    const template = await saveAsTemplate(carousel, name, description, createdByAccountId);
     // Link the carousel back to its new template so future saves offer the update flow
     await updateCarousel(carouselId, { templateId: template.id });
     return NextResponse.json(template, { status: 201 });

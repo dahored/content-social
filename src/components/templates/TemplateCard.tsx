@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Trash2, ArrowRight, ChevronLeft, ChevronRight, Expand, Calendar, Image, SlidersHorizontal } from "lucide-react";
+import { Trash2, ArrowRight, ChevronLeft, ChevronRight, Expand, Calendar, Image, SlidersHorizontal, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SlideRenderer } from "@/components/editor/SlideRenderer";
 import { FullscreenPreview } from "@/components/editor/FullscreenPreview";
@@ -17,9 +17,12 @@ interface TemplateCardProps {
   branding?: EffectiveBranding | null;
   onUse: (id: string) => void;
   onDelete: (id: string) => void;
+  onEdit?: (sourceCarouselId: string) => void;
+  /** False when this is a global template created by a different account — deletion is blocked. */
+  canDelete?: boolean;
 }
 
-export function TemplateCard({ template, branding, onUse, onDelete }: TemplateCardProps) {
+export function TemplateCard({ template, branding, onUse, onDelete, onEdit, canDelete = true }: TemplateCardProps) {
   const { t } = useI18n();
   const [activeSlide, setActiveSlide] = useState(0);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -145,11 +148,24 @@ export function TemplateCard({ template, branding, onUse, onDelete }: TemplateCa
             {t("useTemplate")}
             <ArrowRight className="h-3 w-3" />
           </Button>
+          {template.sourceCarouselId && onEdit && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              onClick={() => onEdit(template.sourceCarouselId!)}
+              aria-label={t("editTemplate")}
+            >
+              <Pencil className="h-3 w-3" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
             className="h-8 w-8 text-muted-foreground hover:text-destructive"
             onClick={() => onDelete(template.id)}
+            disabled={!canDelete}
+            title={canDelete ? undefined : t("onlyCreatorCanDelete")}
             aria-label={t("deleteTemplate")}
           >
             <Trash2 className="h-3 w-3" />

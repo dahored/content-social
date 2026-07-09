@@ -44,7 +44,8 @@ function buildBrandingOverride(carousel: Carousel): { brandingOverride?: Carouse
 export async function saveAsTemplate(
   carousel: Carousel,
   name?: string,
-  description?: string
+  description?: string,
+  createdByAccountId?: string
 ): Promise<Template> {
   const data = await load();
   const cleanName = stripFromTemplateSuffix(name || carousel.name);
@@ -62,8 +63,13 @@ export async function saveAsTemplate(
       ...(styleOverride ? { styleOverride } : {}),
     })),
     tags: carousel.tags,
-    scope: carousel.accountId ? "account" : undefined,
+    // Templates built from an accountless draft (e.g. the Template Generator) are
+    // intentionally global — every account should see them, not just an accident
+    // of an unset accountId.
+    scope: carousel.accountId ? "account" : "global",
     accountId: carousel.accountId,
+    ...(carousel.accountId ? {} : { sourceCarouselId: carousel.id }),
+    ...(createdByAccountId ? { createdByAccountId } : {}),
     ...(buildBrandingOverride(carousel)),
     createdAt: now(),
     updatedAt: now(),
@@ -92,59 +98,87 @@ const ROLE_MIN_WORDS: Record<SlotRole, number> = {
   "cta":           2,
 };
 
+function wordsOf(text: string): string[] {
+  return text.trim().split(/\s+/).filter(Boolean);
+}
+
+/** Finds the first contiguous, case-insensitive match of `needle` inside `haystack` at or after `searchFrom`. */
+function findWordRange(haystack: string[], needle: string[], searchFrom: number): [number, number] | null {
+  for (let start = searchFrom; start <= haystack.length - needle.length; start++) {
+    let matches = true;
+    for (let j = 0; j < needle.length; j++) {
+      if (haystack[start + j].toLowerCase() !== needle[j].toLowerCase()) { matches = false; break; }
+    }
+    if (matches) return [start, start + needle.length];
+  }
+  return null;
+}
+
+/** Capitalizes the first real letter, skipping a leading {{accent}} marker if present. */
+function capitalizeFirst(s: string): string {
+  const marker = "{{accent}}";
+  if (s.startsWith(marker)) {
+    const rest = s.slice(marker.length);
+    return marker + rest.charAt(0).toUpperCase() + rest.slice(1);
+  }
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 /**
- * Generate Lorem Ipsum text that matches the approximate character length of the
- * original slot text. Wraps a portion in {{accent}} markers at the same proportional
- * position as the original accent span, so the template preview looks structurally
- * faithful — not just "accent always at the end".
+ * Generate Lorem Ipsum text with the SAME WORD COUNT as the original slot text —
+ * a 1:1 word swap, not a length approximation. Each of the original's accent spans
+ * (a slot can carry more than one — non-contiguous highlights built via the block
+ * editor) is relocated to the SAME WORD INDICES in the Lorem text, wrapped in
+ * {{accent}} markers, so the template preview stays structurally faithful. Falls
+ * back to ROLE_MIN_WORDS only when the original slot text is empty (e.g. an
+ * unfilled CTA), so the preview isn't blank.
  */
-function loremForSlot(slot: { role: SlotRole; text: string; hasAccent: boolean; accentText?: string }): string {
-  const minWords = ROLE_MIN_WORDS[slot.role] ?? 2;
-  const targetChars = Math.max(slot.text.length, minWords * 5);
+function loremForSlot(slot: { role: SlotRole; text: string; hasAccent: boolean; accentTexts?: string[] }): string {
+  const originalWords = wordsOf(slot.text);
+  const wordCount = originalWords.length || (ROLE_MIN_WORDS[slot.role] ?? 2);
 
-  // Build Lorem Ipsum until we hit the target char count
   const words: string[] = [];
-  let len = 0;
+  for (let i = 0; i < wordCount; i++) {
+    words.push(LOREM_WORDS[i % LOREM_WORDS.length]);
+  }
+
+  if (!slot.hasAccent || !slot.accentTexts?.length || words.length < 3) {
+    return capitalizeFirst(words.join(" "));
+  }
+
+  // Locate each accent's word range in the ORIGINAL text, in document order — ranges
+  // can't overlap, so each search starts right after the previous one ended.
+  const ranges: Array<[number, number]> = [];
+  let searchFrom = 0;
+  for (const accentText of slot.accentTexts) {
+    const accentWords = wordsOf(accentText);
+    if (!accentWords.length) continue;
+    const range = findWordRange(originalWords, accentWords, searchFrom);
+    if (!range) continue;
+    ranges.push(range);
+    searchFrom = range[1];
+  }
+
+  if (ranges.length === 0) {
+    return capitalizeFirst(words.join(" "));
+  }
+
+  // Word counts match 1:1, so the same index ranges apply directly to the Lorem words.
+  const parts: string[] = [];
+  let rangeIdx = 0;
   let i = 0;
-  while (len < targetChars || words.length < minWords) {
-    const w = LOREM_WORDS[i % LOREM_WORDS.length];
-    words.push(w);
-    len += w.length + 1;
-    i++;
-    if (i > 200) break; // safety
-  }
-
-  if (!slot.hasAccent || words.length < 3) {
-    const result = words.join(" ");
-    return result.charAt(0).toUpperCase() + result.slice(1);
-  }
-
-  // Calculate the accent's proportional position in the original text so the
-  // Lorem Ipsum accent lands at the same relative point, not always at the end.
-  let accentStartRatio = 0.65; // fallback: 65% through
-  let accentLengthRatio = 0.2;  // fallback: 20% of total
-
-  if (slot.accentText && slot.text.length > 0) {
-    const idx = slot.text.indexOf(slot.accentText);
-    if (idx >= 0) {
-      accentStartRatio = idx / slot.text.length;
-      accentLengthRatio = slot.accentText.length / slot.text.length;
+  while (i < words.length) {
+    if (rangeIdx < ranges.length && i === ranges[rangeIdx][0]) {
+      const [start, end] = ranges[rangeIdx];
+      parts.push(`{{accent}}${words.slice(start, end).join(" ")}{{/accent}}`);
+      i = end;
+      rangeIdx++;
+    } else {
+      parts.push(words[i]);
+      i++;
     }
   }
-
-  // Map ratios to word indices, clamping to valid ranges
-  const accentStartWord = Math.max(1, Math.floor(accentStartRatio * words.length));
-  const accentWordCount = Math.max(1, Math.round(accentLengthRatio * words.length));
-  const accentEndWord = Math.min(words.length - 1, accentStartWord + accentWordCount);
-
-  const before  = words.slice(0, accentStartWord).join(" ");
-  const accented = words.slice(accentStartWord, accentEndWord).join(" ");
-  const after   = words.slice(accentEndWord).join(" ");
-
-  let result = before.charAt(0).toUpperCase() + before.slice(1);
-  result += ` {{accent}}${accented}{{/accent}}`;
-  if (after) result += ` ${after}`;
-  return result;
+  return capitalizeFirst(parts.join(" "));
 }
 
 /**

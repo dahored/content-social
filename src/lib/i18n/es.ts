@@ -239,9 +239,11 @@ export const es: Record<TranslationKey, string> = {
   retry: "Reintentar",
   bulkViewPostGrid: "Ver Post Grid",
   saveAsTemplate: "Guardar como plantilla",
+  saveTemplate: "Guardar plantilla",
   deleteCarouselLabel: "Eliminar carrusel",
   hideChat: "Ocultar Chat",
   showChat: "Mostrar Chat",
+  moreActions: "Más acciones",
   hideInfo: "Ocultar Info",
   showInfo: "Mostrar Info",
   savedTemplate: "¡Guardado!",
@@ -370,6 +372,7 @@ export const es: Record<TranslationKey, string> = {
   viewAll: "Ver todo",
   download: "Descargar",
   copyToClipboard: "Copiar al portapapeles",
+  copyToClipboardUnavailable: "Copiar no disponible — abrí la app por localhost o HTTPS para habilitar el portapapeles",
   copyText: "Copiar texto",
   you: "Tú",
   agentAI: "Agente IA",
@@ -506,6 +509,8 @@ export const es: Record<TranslationKey, string> = {
   nextSlide: "Diapositiva siguiente",
   goToSlide: "Ir a diapositiva {n}",
   deleteTemplate: "Eliminar plantilla",
+  editTemplate: "Editar plantilla",
+  onlyCreatorCanDelete: "Solo la cuenta que creó esta plantilla global puede eliminarla",
 
   // CreateCarouselDialog (legacy, keep in sync)
   newCarouselDialogTitle: "Nuevo Carrusel",

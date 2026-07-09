@@ -18,6 +18,7 @@ export function TemplateGallery() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TemplateScope | "all">("all");
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string } | null>(null);
+  const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
 
   const TABS: { key: TemplateScope | "all"; label: string }[] = [
     { key: "all", label: t("all") },
@@ -29,6 +30,7 @@ export function TemplateGallery() {
   useEffect(() => {
     const fetchTemplates = () => {
       const accountId = localStorage.getItem("activeAccountId");
+      setActiveAccountId(accountId);
       const url = accountId ? `/api/templates?accountId=${accountId}` : "/api/templates";
       setLoading(true);
       fetch(url)
@@ -58,20 +60,40 @@ export function TemplateGallery() {
     [router]
   );
 
+  const handleEdit = useCallback(
+    (sourceCarouselId: string) => {
+      router.push(`/carousel/${sourceCarouselId}?from=/templates/plantillas&mode=blocks`);
+    },
+    [router]
+  );
+
   const confirmAndDelete = useCallback((templateId: string, name: string) => {
     setConfirmDelete({ id: templateId, name });
   }, []);
 
   const handleDelete = useCallback(async () => {
     if (!confirmDelete) return;
-    const res = await fetch(`/api/templates/${confirmDelete.id}`, { method: "DELETE" });
+    const url = activeAccountId
+      ? `/api/templates/${confirmDelete.id}?accountId=${activeAccountId}`
+      : `/api/templates/${confirmDelete.id}`;
+    const res = await fetch(url, { method: "DELETE" });
     if (res.ok) setTemplates((prev) => prev.filter((t) => t.id !== confirmDelete.id));
     setConfirmDelete(null);
-  }, [confirmDelete]);
+  }, [confirmDelete, activeAccountId]);
 
-  const filtered = activeTab === "all"
+  const canDelete = useCallback(
+    (template: Template) => {
+      const scope = template.scope || "global";
+      if (scope !== "global" || !template.createdByAccountId) return true;
+      return template.createdByAccountId === activeAccountId;
+    },
+    [activeAccountId]
+  );
+
+  const filtered = (activeTab === "all"
     ? templates
-    : templates.filter((tmpl) => (tmpl.scope || "global") === activeTab);
+    : templates.filter((tmpl) => (tmpl.scope || "global") === activeTab)
+  ).slice().sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   if (loading) {
     return (
@@ -129,6 +151,8 @@ export function TemplateGallery() {
               branding={branding}
               onUse={handleUse}
               onDelete={(id) => confirmAndDelete(id, template.name)}
+              onEdit={handleEdit}
+              canDelete={canDelete(template)}
             />
           ))}
         </div>

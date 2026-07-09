@@ -19,10 +19,12 @@ export interface SlideSlot {
   role: SlotRole;
   /** Current text content of the slot (whitespace-collapsed). */
   text: string;
-  /** True if the element itself (or its only meaningful child) carries class="slide-accent". */
+  /** True if the element itself (or any descendant) carries class="slide-accent". */
   hasAccent: boolean;
-  /** Text content of the accent span, if present. Used to calculate accent position ratio. */
-  accentText?: string;
+  /** Text content of each accent span, in document order. A slot can have more than one
+   *  (non-contiguous highlights built via the block editor) — used to relocate each one to
+   *  the same word position in generated Lorem Ipsum text. */
+  accentTexts?: string[];
   /** Order in document. */
   order: number;
   /** id of the parent slot if this slot is nested inside a slide-section-* element. */

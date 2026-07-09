@@ -134,14 +134,18 @@ export function extractSlots(slideHtml: string): SlotSchema {
     const descendantAccent = $el.find(".slide-accent").length > 0;
     const hasAccent = selfAccent || descendantAccent;
 
-    // Capture the accent text for position-aware Lorem Ipsum generation
-    let accentText: string | undefined;
+    // Capture each accent span's text for position-aware Lorem Ipsum generation —
+    // a slot can carry more than one (non-contiguous highlights built via the block editor).
+    let accentTexts: string[] | undefined;
     if (hasAccent) {
       if (selfAccent && !descendantAccent) {
-        accentText = text; // the element itself is the accent
+        accentTexts = [text]; // the element itself is the accent
       } else {
-        const accentEl = $el.find(".slide-accent").first();
-        if (accentEl.length > 0) accentText = cleanText(accentEl.text());
+        accentTexts = $el
+          .find(".slide-accent")
+          .toArray()
+          .map((accentEl) => cleanText($(accentEl).text()))
+          .filter(Boolean);
       }
     }
 
@@ -150,7 +154,7 @@ export function extractSlots(slideHtml: string): SlotSchema {
       role,
       text,
       hasAccent,
-      accentText,
+      accentTexts,
       order,
       parentSectionId,
       emojiPrefix: extractEmojiPrefix(text),
@@ -195,20 +199,29 @@ export function fillSlots(slideHtml: string, fills: SlotFills): string {
     if (replacement === undefined) continue;
     const $el = $(el);
 
-    // If the slot contains an accent-fragment child and the replacement contains
-    // {{accent}}...{{/accent}} markers, preserve the span's tag/attrs and only
-    // swap text. Otherwise replace the whole text content.
-    const accentFrag = $el.children(".slide-accent").first();
-    const accentMatch = replacement.match(/\{\{accent\}\}([\s\S]+?)\{\{\/accent\}\}/);
-    if (accentFrag.length > 0 && accentMatch) {
-      const before = replacement.slice(0, accentMatch.index ?? 0);
-      const accentText = accentMatch[1];
-      const after = replacement.slice((accentMatch.index ?? 0) + accentMatch[0].length);
+    // If the slot contains accent-fragment children and the replacement contains
+    // {{accent}}...{{/accent}} marker pairs, preserve each span's tag/attrs and only
+    // swap text — one marker pair per fragment, in order. A slot can carry more than
+    // one (non-contiguous highlights built via the block editor). Otherwise replace
+    // the whole text content.
+    const accentFrags = $el.children(".slide-accent").toArray();
+    const accentMatches = [...replacement.matchAll(/\{\{accent\}\}([\s\S]+?)\{\{\/accent\}\}/g)];
+    if (accentFrags.length > 0 && accentMatches.length > 0) {
       $el.empty();
-      if (before) $el.append(escapeText(before));
-      const accentClone = accentFrag.clone();
-      accentClone.text(accentText);
-      $el.append(accentClone);
+      let cursor = 0;
+      accentMatches.forEach((match, i) => {
+        const start = match.index ?? 0;
+        const before = replacement.slice(cursor, start);
+        if (before) $el.append(escapeText(before));
+        // Reuse the last fragment's tag/attrs if there are more markers than original
+        // fragments (shouldn't normally happen — loremForSlot preserves the count).
+        const frag = accentFrags[Math.min(i, accentFrags.length - 1)];
+        const accentClone = $(frag).clone();
+        accentClone.text(match[1]);
+        $el.append(accentClone);
+        cursor = start + match[0].length;
+      });
+      const after = replacement.slice(cursor);
       if (after) $el.append(escapeText(after));
     } else {
       $el.text(replacement.replace(/\{\{accent\}\}|\{\{\/accent\}\}/g, ""));
