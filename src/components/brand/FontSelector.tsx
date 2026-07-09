@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef, type CSSProperties } from "react";
+import { useState, useEffect, useRef, useMemo, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Check } from "lucide-react";
+import { ChevronDown, Check, Search } from "lucide-react";
 
 interface Font {
   name: string;
@@ -30,8 +30,16 @@ interface FontSelectorProps {
 export function FontSelector({ label, value, onChange }: FontSelectorProps) {
   const [fonts, setFonts] = useState<Font[]>([]);
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
   const [dropdownStyle, setDropdownStyle] = useState<CSSProperties>({});
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const filteredFonts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return fonts;
+    return fonts.filter((font) => font.name.toLowerCase().includes(q));
+  }, [fonts, search]);
 
   // Always load the currently selected font so the trigger preview renders
   useEffect(() => {
@@ -73,9 +81,16 @@ export function FontSelector({ label, value, onChange }: FontSelectorProps) {
         width: rect.width,
         zIndex: 9999,
       });
+    } else {
+      setSearch("");
     }
     setOpen((v) => !v);
   };
+
+  // Autofocus the search input when the dropdown opens
+  useEffect(() => {
+    if (open) searchRef.current?.focus();
+  }, [open]);
 
   return (
     <div data-font-selector="">
@@ -106,22 +121,41 @@ export function FontSelector({ label, value, onChange }: FontSelectorProps) {
         <div
           id="font-dropdown-portal"
           style={dropdownStyle}
-          className="rounded-lg border border-border bg-surface shadow-xl max-h-64 overflow-y-auto"
+          className="rounded-lg border border-border bg-surface shadow-xl flex flex-col"
         >
-          {fonts.length === 0 ? (
-            <div className="px-3 py-6 text-center text-xs text-muted-foreground">
-              Loading fonts…
-            </div>
-          ) : (
-            fonts.map((font) => (
-              <FontOption
-                key={font.name}
-                font={font}
-                isSelected={font.name === value}
-                onClick={() => { onChange(font.name); setOpen(false); }}
-              />
-            ))
-          )}
+          <div className="relative shrink-0 border-b border-border">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+            <input
+              ref={searchRef}
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onClick={(e) => e.stopPropagation()}
+              placeholder="Buscar fuente…"
+              className="w-full h-9 pl-9 pr-3 text-sm bg-transparent focus:outline-none placeholder:text-muted-foreground"
+            />
+          </div>
+
+          <div className="max-h-64 overflow-y-auto">
+            {fonts.length === 0 ? (
+              <div className="px-3 py-6 text-center text-xs text-muted-foreground">
+                Loading fonts…
+              </div>
+            ) : filteredFonts.length === 0 ? (
+              <div className="px-3 py-6 text-center text-xs text-muted-foreground">
+                Sin resultados para &quot;{search}&quot;
+              </div>
+            ) : (
+              filteredFonts.map((font) => (
+                <FontOption
+                  key={font.name}
+                  font={font}
+                  isSelected={font.name === value}
+                  onClick={() => { onChange(font.name); setOpen(false); setSearch(""); }}
+                />
+              ))
+            )}
+          </div>
         </div>,
         document.body
       )}

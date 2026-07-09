@@ -42,6 +42,7 @@ const POPULAR_FONTS = [
   { name: "JetBrains Mono", category: "monospace" },
   { name: "Fira Code", category: "monospace" },
   { name: "Space Mono", category: "monospace" },
+  { name: "Fredoka", category: "sans-serif" },
 ];
 
 export async function GET() {
