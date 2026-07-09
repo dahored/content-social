@@ -1,6 +1,5 @@
 import { readDataSafe, writeData } from "./data";
 import { generateId, now } from "./utils";
-import { listAccounts } from "./accounts";
 import type { Carousel, CarouselsData, Slide, AspectRatio, ReferenceImage, ContentKind, CarouselBrandingOverride } from "@/types/carousel";
 import { MAX_SLIDES, MAX_VERSIONS } from "@/types/carousel";
 
@@ -14,20 +13,8 @@ async function save(data: CarouselsData): Promise<void> {
   await writeData(FILE, data);
 }
 
-async function migrateOrphans(data: CarouselsData): Promise<boolean> {
-  const orphans = data.carousels.filter((c) => !c.accountId);
-  if (orphans.length === 0) return false;
-  const accounts = await listAccounts();
-  if (accounts.length === 0) return false;
-  const defaultAccountId = accounts[0].id;
-  orphans.forEach((c) => { c.accountId = defaultAccountId; });
-  return true;
-}
-
 export async function listCarousels(accountId?: string): Promise<Carousel[]> {
   const data = await load();
-  const migrated = await migrateOrphans(data);
-  if (migrated) await save(data);
   return data.carousels.filter((c) => {
     if (c.isTemplate) return false;
     if (accountId) return c.accountId === accountId;
