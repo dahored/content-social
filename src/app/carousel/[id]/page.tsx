@@ -3,28 +3,95 @@
 import { useEffect, useState, useCallback, useRef, use } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Trash2, Grid3X3, Bookmark, Maximize2, X, Settings2, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, RefreshCw, Lock, LockOpen } from "lucide-react";
+import { Trash2, Grid3X3, Bookmark, Maximize2, X, Settings2, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, RefreshCw, Lock, LockOpen, MoreVertical, type LucideIcon } from "lucide-react";
 import { PublishButton } from "@/components/editor/PublishButton";
 import { TopBar } from "@/components/layout/TopBar";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ChatPanel } from "@/components/chat/ChatPanel";
+import { BlockSlideEditor } from "@/components/editor/blocks/BlockSlideEditor";
+import { blocksToSlideHtml, slideHtmlToBlocks } from "@/lib/slide-blocks";
 import { CarouselPreview } from "@/components/editor/CarouselPreview";
 import { SlideFilmstrip } from "@/components/editor/SlideFilmstrip";
 import { ExportButton } from "@/components/editor/ExportButton";
+import { CopyImageButton } from "@/components/editor/CopyImageButton";
 import { ContentSidebar } from "@/components/editor/ContentSidebar";
 import { SafeZoneOverlay } from "@/components/editor/SafeZoneOverlay";
 import { FullscreenPreview } from "@/components/editor/FullscreenPreview";
 import { StyleOverridePanel } from "@/components/editor/StyleOverridePanel";
 import { useI18n } from "@/lib/i18n/context";
 import { useBranding } from "@/lib/hooks/useBranding";
+import { useIsCompactEditor } from "@/lib/hooks/useMediaQuery";
 import { resolveColors } from "@/lib/color-resolution";
 import type { Carousel, AspectRatio, CarouselBrandingOverride, Slide } from "@/types/carousel";
 import { computeSlideRendererProps } from "@/lib/slide-renderer-props";
 
 interface PageProps {
   params: Promise<{ id: string }>;
+}
+
+interface SecondaryAction {
+  key: string;
+  icon: LucideIcon;
+  label: string;
+  onClick: () => void;
+  active?: boolean;
+  destructive?: boolean;
+  spinning?: boolean;
+  filled?: boolean;
+  hoverAccent?: boolean;
+}
+
+/** Collapses the toolbar's secondary actions into a dropdown — used below `tb` (1280px). */
+function MobileActionsMenu({ actions, label }: { actions: SecondaryAction[]; label: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => setOpen((v) => !v)}
+        className="text-muted-foreground"
+        aria-label={label}
+        title={label}
+      >
+        <MoreVertical className="h-3.5 w-3.5" />
+      </Button>
+
+      {open && (
+        <div className="absolute top-full left-0 mt-1 w-56 max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-surface shadow-xl z-50 overflow-hidden py-1">
+          {actions.map((action) => (
+            <button
+              key={action.key}
+              onClick={() => { action.onClick(); setOpen(false); }}
+              className={`w-full text-left flex items-center gap-2.5 px-3 py-2 text-sm transition-colors cursor-pointer ${
+                action.destructive
+                  ? "text-destructive hover:bg-destructive/10"
+                  : action.active
+                  ? "text-accent bg-accent/5"
+                  : "text-foreground hover:bg-muted"
+              }`}
+            >
+              <action.icon className={`h-3.5 w-3.5 shrink-0 ${action.spinning ? "animate-spin" : ""} ${action.filled ? "fill-accent" : ""}`} />
+              {action.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function CarouselEditorPage({ params }: PageProps) {
@@ -38,8 +105,14 @@ export default function CarouselEditorPage({ params }: PageProps) {
   const [activeSlide, setActiveSlide] = useState(0);
   const [claudeAvailable, setClaudeAvailable] = useState(true);
   const [chatOpen, setChatOpen] = useState(() =>
-    typeof window !== "undefined" ? localStorage.getItem("cs-chat-open") !== "0" : true
+    searchParams.get("mode") === "blocks"
+      ? true // arriving from the Template Generator — always show the blocks panel
+      : typeof window !== "undefined" ? localStorage.getItem("cs-chat-open") !== "0" : true
   );
+  const [editorMode, setEditorMode] = useState<"chat" | "blocks">(() =>
+    searchParams.get("mode") === "blocks" ? "blocks" : "chat"
+  );
+  const blockSaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const SAFE_ZONE_KEY = "cs-safe-zones";
   const [showSafeZones, setShowSafeZones] = useState(() => {
@@ -58,10 +131,11 @@ export default function CarouselEditorPage({ params }: PageProps) {
   const [sourceTemplateExists, setSourceTemplateExists] = useState(false);
 
   const saveAsNewTemplate = async () => {
+    const createdByAccountId = localStorage.getItem("activeAccountId") ?? undefined;
     const res = await fetch("/api/templates", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ carouselId: carousel?.id }),
+      body: JSON.stringify({ carouselId: carousel?.id, createdByAccountId }),
     });
     if (res.ok) {
       setTemplateSaved(true);
@@ -97,6 +171,23 @@ export default function CarouselEditorPage({ params }: PageProps) {
     typeof window !== "undefined" ? localStorage.getItem("cs-style-open") === "1" : false
   );
   const effectiveBranding = useBranding();
+  const isCompact = useIsCompactEditor();
+
+  // Below `tb` (1280px), show the preview first — collapse the side drawers regardless
+  // of the desktop-persisted localStorage state. Only forced once per compact session so
+  // a user who opens a drawer mid-session doesn't get it slammed shut on re-render.
+  const compactDefaultsApplied = useRef(false);
+  useEffect(() => {
+    if (isCompact && !compactDefaultsApplied.current) {
+      compactDefaultsApplied.current = true;
+      // Arriving from the Template Generator in blocks mode: the block editor IS the
+      // main content-authoring surface, not an optional drawer — closing it would leave
+      // the user staring at a blank preview with no way to add anything.
+      if (editorMode !== "blocks") setChatOpen(false);
+      setContentSidebarOpen(false);
+      setShowStylePanel(false);
+    }
+  }, [isCompact, editorMode]);
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -219,6 +310,30 @@ export default function CarouselEditorPage({ params }: PageProps) {
     if (res.ok) await fetchCarousel();
   };
 
+  const handleToggleTemplateLock = useCallback(async () => {
+    if (!carousel) return;
+    const next = !carousel.templateLocked;
+    const res = await fetch(`/api/carousels/${carousel.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ templateLocked: next }),
+    });
+    if (res.ok) {
+      const updated = await res.json();
+      setCarousel(updated);
+    }
+  }, [carousel]);
+
+  const handleSaveTemplateClick = useCallback(() => {
+    if (!carousel) return;
+    if (carousel.templateId && sourceTemplateExists) {
+      setTemplateChoiceOpen(true);
+    } else {
+      saveAsNewTemplate();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [carousel, sourceTemplateExists]);
+
   const handleDeleteCarousel = useCallback(() => {
     if (!carousel) return;
     setConfirmState({
@@ -293,6 +408,33 @@ export default function CarouselEditorPage({ params }: PageProps) {
     });
   }, [id]);
 
+  // Blocks mode: optimistic local update + debounced persist (same pattern as chat-driven edits).
+  const handleBlockEditorChange = useCallback((slideId: string, html: string) => {
+    setCarousel((prev) => {
+      if (!prev) return prev;
+      return { ...prev, slides: prev.slides.map((s) => (s.id === slideId ? { ...s, html } : s)) };
+    });
+    if (blockSaveTimeout.current) clearTimeout(blockSaveTimeout.current);
+    blockSaveTimeout.current = setTimeout(() => {
+      fetch(`/api/carousels/${id}/slides/${slideId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ html }),
+      });
+    }, 500);
+  }, [id]);
+
+  // Blocks mode starting from a blank template draft has zero slides — create the first one.
+  useEffect(() => {
+    if (editorMode !== "blocks" || !carousel || carousel.slides.length > 0) return;
+    fetch(`/api/carousels/${id}/slides`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ html: blocksToSlideHtml([], carousel.aspectRatio) }),
+    }).then(() => fetchCarousel());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editorMode, carousel?.id, carousel?.slides.length]);
+
   if (notFound) {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-4">
@@ -360,6 +502,9 @@ export default function CarouselEditorPage({ params }: PageProps) {
   const activeSlideData = carousel.slides[activeSlide];
   const activeSlidePreviewTheme: "dark" | "light" | "default" =
     activeSlideData?.styleOverride?.theme ?? activeTheme;
+  // Only accountless drafts (created via the Template Generator) get the Bloques toggle —
+  // real content always has an accountId, and blocks mode always starts empty.
+  const isTemplateDraft = !carousel.accountId;
 
   // Unified rendering props — same logic as export and content cards.
   const activeSlideProps = effectiveBranding && activeSlideData
@@ -372,6 +517,43 @@ export default function CarouselEditorPage({ params }: PageProps) {
     : {};
   const perSlidePropsArray = carousel.slides.map((s) => allSlideProps[s.id]);
 
+  const secondaryActions: SecondaryAction[] = [
+    { key: "fullscreen", icon: Maximize2, label: t("fullscreenPreview"), onClick: () => setShowFullscreen(true) },
+    // Regenerate drives the (hidden, in blocks mode) chat session via a silent AI message —
+    // meaningless for a template draft, which has no chat/account context.
+    ...(isTemplateDraft ? [] : [{
+      key: "regenerate",
+      icon: RefreshCw,
+      label: t("regenerate"),
+      onClick: () => setSilentSendNonce((n) => n + 1),
+      spinning: isGenerating,
+      hoverAccent: true,
+    }]),
+    ...(carousel.templateId ? [{
+      key: "lock",
+      icon: carousel.templateLocked ? Lock : LockOpen,
+      label: carousel.templateLocked ? t("templateLocked") : t("templateUnlocked"),
+      onClick: handleToggleTemplateLock,
+      active: carousel.templateLocked,
+    }] : []),
+    { key: "safezones", icon: Grid3X3, label: t("safeZones"), onClick: () => toggleSafeZones(!showSafeZones), active: showSafeZones },
+    {
+      key: "savetemplate",
+      icon: Bookmark,
+      label: templateSaved ? t("savedTemplate") : isTemplateDraft ? t("saveTemplate") : t("saveAsTemplate"),
+      onClick: handleSaveTemplateClick,
+      active: templateSaved,
+      filled: templateSaved,
+      hoverAccent: true,
+    },
+    // Delete-carousel semantics don't fit a template draft either — leave it out here.
+    ...(isTemplateDraft ? [] : [{ key: "delete", icon: Trash2, label: t("deleteCarouselLabel"), onClick: handleDeleteCarousel, destructive: true }]),
+    { key: "stylepanel", icon: Settings2, label: t("postStyle"), onClick: () => setShowStylePanel((v) => {
+      const next = !v;
+      localStorage.setItem("cs-style-open", next ? "1" : "0");
+      return next;
+    }), active: showStylePanel },
+  ];
 
   return (
     <div className="h-full flex flex-col">
@@ -436,44 +618,90 @@ export default function CarouselEditorPage({ params }: PageProps) {
         </Dialog.Portal>
       </Dialog.Root>
 
-      <div className="flex-1 flex min-h-0 overflow-hidden">
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
         {chatOpen && (
-          <div className="oc-fade w-80 border-r border-border shrink-0 flex flex-col bg-surface">
-            <ChatPanel
-              carouselId={id}
-              claudeAvailable={claudeAvailable}
-              referenceImages={carousel.referenceImages || []}
-              isPost={carousel.kind === "post"}
-              onStreamStart={handleStreamStart}
-              onStreamEnd={handleStreamEnd}
-              chatInputRef={chatInputRef}
-              autoSendMessage={autoSendMessage}
-              onAutoSendConsumed={() => setAutoSendMessage(undefined)}
-              silentSend={{
-                message: (() => {
-                  const slide = carousel.slides[activeSlide];
-                  if (!slide) return "Regenera el carousel completo con variaciones de texto.";
-                  return `Regenera SOLO el slide con ID ${slide.id} (slide ${activeSlide + 1} de ${carousel.slides.length}). Mantén el estilo visual, la paleta de colores y la estructura semántica exacta (mismas role classes, mismo número de slots). Cambia únicamente el texto y opcionalmente detalles decorativos para generar una variación. No toques ningún otro slide.`;
-                })(),
-                nonce: silentSendNonce,
-              }}
-              theme={carousel.brandingOverride?.theme ?? "default"}
-              aspectRatio={carousel.aspectRatio}
-              targetSlideCount={carousel.targetSlideCount}
-              onCommitChanges={async (ratio, theme, slideCount) => {
-                if (ratio !== carousel.aspectRatio) await handleAspectChange(ratio);
-                if (theme !== (carousel.brandingOverride?.theme ?? "default")) {
-                  await handleBrandingOverrideChange({ ...(carousel.brandingOverride ?? {}), theme });
-                }
-                if (slideCount !== carousel.targetSlideCount) {
-                  await fetch(`/api/carousels/${carousel.id}`, {
-                    method: "PUT",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ targetSlideCount: slideCount }),
-                  });
-                }
-              }}
-            />
+          <div
+            className="fixed top-14 bottom-0 left-0 right-0 z-30 bg-black/50 tb:hidden"
+            onClick={() => { setChatOpen(false); localStorage.setItem("cs-chat-open", "0"); }}
+          />
+        )}
+        {chatOpen && (
+          <div className="oc-fade fixed top-14 bottom-0 left-0 z-40 w-[85vw] max-w-80 tb:static tb:top-auto tb:bottom-auto tb:left-auto tb:z-auto tb:w-80 tb:max-w-none border-r border-border shrink-0 flex flex-col bg-surface">
+            {/* Blocks mode only exists for accountless template drafts from the Generator —
+                it always starts empty (no HTML→blocks parser), so offering it on real content
+                with an account would silently blank out an already-written slide. */}
+            {isTemplateDraft && (
+              <div className="shrink-0 flex items-center gap-0.5 p-1 border-b border-border">
+                <button
+                  onClick={() => setEditorMode("chat")}
+                  className={`flex-1 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    editorMode === "chat" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Chat IA
+                </button>
+                <button
+                  onClick={() => setEditorMode("blocks")}
+                  className={`flex-1 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    editorMode === "blocks" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Bloques
+                </button>
+              </div>
+            )}
+
+            {isTemplateDraft && editorMode === "blocks" ? (
+              activeSlideData ? (
+                <BlockSlideEditor
+                  key={activeSlideData.id}
+                  variant="embedded"
+                  aspectRatio={carousel.aspectRatio}
+                  initialBlocks={slideHtmlToBlocks(activeSlideData.html)}
+                  onChange={(_blocks, html) => handleBlockEditorChange(activeSlideData.id, html)}
+                />
+              ) : (
+                <div className="flex-1 flex items-center justify-center p-6 text-center">
+                  <p className="text-xs text-muted-foreground">Creando slide…</p>
+                </div>
+              )
+            ) : (
+              <ChatPanel
+                carouselId={id}
+                claudeAvailable={claudeAvailable}
+                referenceImages={carousel.referenceImages || []}
+                isPost={carousel.kind === "post"}
+                onStreamStart={handleStreamStart}
+                onStreamEnd={handleStreamEnd}
+                chatInputRef={chatInputRef}
+                autoSendMessage={autoSendMessage}
+                onAutoSendConsumed={() => setAutoSendMessage(undefined)}
+                silentSend={{
+                  message: (() => {
+                    const slide = carousel.slides[activeSlide];
+                    if (!slide) return "Regenera el carousel completo con variaciones de texto.";
+                    return `Regenera SOLO el slide con ID ${slide.id} (slide ${activeSlide + 1} de ${carousel.slides.length}). Mantén el estilo visual, la paleta de colores y la estructura semántica exacta (mismas role classes, mismo número de slots). Cambia únicamente el texto y opcionalmente detalles decorativos para generar una variación. No toques ningún otro slide.`;
+                  })(),
+                  nonce: silentSendNonce,
+                }}
+                theme={carousel.brandingOverride?.theme ?? "default"}
+                aspectRatio={carousel.aspectRatio}
+                targetSlideCount={carousel.targetSlideCount}
+                onCommitChanges={async (ratio, theme, slideCount) => {
+                  if (ratio !== carousel.aspectRatio) await handleAspectChange(ratio);
+                  if (theme !== (carousel.brandingOverride?.theme ?? "default")) {
+                    await handleBrandingOverrideChange({ ...(carousel.brandingOverride ?? {}), theme });
+                  }
+                  if (slideCount !== carousel.targetSlideCount) {
+                    await fetch(`/api/carousels/${carousel.id}`, {
+                      method: "PUT",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ targetSlideCount: slideCount }),
+                    });
+                  }
+                }}
+              />
+            )}
           </div>
         )}
 
@@ -492,128 +720,76 @@ export default function CarouselEditorPage({ params }: PageProps) {
                 : <PanelLeftOpen className="h-4 w-4" />}
             </button>
 
-            <div className="flex items-center gap-3 px-3 flex-1 min-w-0">
+            <div className="flex items-center gap-2 px-3 flex-1 min-w-0">
               <div className="flex-1" />
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowFullscreen(true)}
-                className="text-muted-foreground"
-                aria-label={t("fullscreenPreview")}
-                title={t("fullscreenPreview")}
-              >
-                <Maximize2 className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setSilentSendNonce((n) => n + 1)}
-                disabled={isGenerating}
-                className="text-muted-foreground hover:text-accent"
-                aria-label={t("regenerate")}
-                title={t("regenerate")}
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${isGenerating ? "animate-spin" : ""}`} />
-              </Button>
-              {carousel.templateId && (
-                <Button
-                  variant={carousel.templateLocked ? "outline" : "ghost"}
-                  size="sm"
-                  onClick={async () => {
-                    const next = !carousel.templateLocked;
-                    const res = await fetch(`/api/carousels/${carousel.id}`, {
-                      method: "PUT",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ templateLocked: next }),
-                    });
-                    if (res.ok) {
-                      const updated = await res.json();
-                      setCarousel(updated);
-                    }
-                  }}
-                  className={carousel.templateLocked ? "border-accent text-accent" : "text-muted-foreground"}
-                  aria-label={carousel.templateLocked ? t("templateLocked") : t("templateUnlocked")}
-                  title={carousel.templateLocked ? t("templateLocked") : t("templateUnlocked")}
-                >
-                  {carousel.templateLocked ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
-                </Button>
+
+              {/* Secondary actions — full icon row above `tb` (1200px) */}
+              <div className="hidden tb:flex items-center gap-1 shrink-0">
+                {secondaryActions.map((action) => (
+                  <Button
+                    key={action.key}
+                    variant={action.active ? "outline" : "ghost"}
+                    size="sm"
+                    onClick={action.onClick}
+                    className={`shrink-0 ${
+                      action.active
+                        ? "border-accent text-accent"
+                        : action.destructive
+                        ? "text-muted-foreground hover:text-destructive"
+                        : action.hoverAccent
+                        ? "text-muted-foreground hover:text-accent"
+                        : "text-muted-foreground"
+                    }`}
+                    aria-label={action.label}
+                    title={action.label}
+                  >
+                    <action.icon className={`h-3.5 w-3.5 shrink-0 ${action.spinning ? "animate-spin" : ""} ${action.filled ? "fill-accent transition-all" : ""}`} />
+                  </Button>
+                ))}
+              </div>
+
+              {/* Secondary actions — collapsed dropdown below `tb` (matches the phone layout) */}
+              <div className="tb:hidden shrink-0">
+                <MobileActionsMenu actions={secondaryActions} label={t("moreActions")} />
+              </div>
+
+              {/* Publishing needs a real account/destination — doesn't apply to a template draft. */}
+              {!isTemplateDraft && (
+                <PublishButton
+                  carouselId={carousel.id}
+                  carouselName={carousel.name}
+                  caption={carousel.caption}
+                  hashtags={carousel.hashtags}
+                  slideCount={carousel.slides.length}
+                  isPost={carousel.kind === "post"}
+                />
               )}
-              <Button
-                variant={showSafeZones ? "outline" : "ghost"}
-                size="sm"
-                onClick={() => toggleSafeZones(!showSafeZones)}
-                className={showSafeZones ? "border-accent text-accent" : "text-muted-foreground"}
-                aria-label={t("safeZones")}
-                title={t("safeZones")}
-              >
-                <Grid3X3 className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  if (carousel.templateId && sourceTemplateExists) {
-                    setTemplateChoiceOpen(true);
-                  } else {
-                    saveAsNewTemplate();
-                  }
-                }}
-                className={templateSaved ? "text-accent" : "text-muted-foreground hover:text-accent"}
-                aria-label={t("saveAsTemplate")}
-                title={t("saveAsTemplate")}
-              >
-                <Bookmark className={`h-3.5 w-3.5 transition-all ${templateSaved ? "fill-accent" : ""}`} />
-                {templateSaved && <span className="text-xs ml-1">{t("savedTemplate")}</span>}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleDeleteCarousel}
-                className="text-muted-foreground hover:text-destructive"
-                aria-label={t("deleteCarouselLabel")}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                variant={showStylePanel ? "outline" : "ghost"}
-                size="sm"
-                onClick={() => setShowStylePanel((v) => {
-                const next = !v;
-                localStorage.setItem("cs-style-open", next ? "1" : "0");
-                return next;
-              })}
-                className={showStylePanel ? "border-accent text-accent" : "text-muted-foreground"}
-                aria-label={t("postStyle")}
-                title={t("postStyle")}
-              >
-                <Settings2 className="h-3.5 w-3.5" />
-              </Button>
-              <PublishButton
-                carouselId={carousel.id}
-                carouselName={carousel.name}
-                caption={carousel.caption}
-                hashtags={carousel.hashtags}
-                slideCount={carousel.slides.length}
-                isPost={carousel.kind === "post"}
-              />
               <ExportButton
                 carouselId={carousel.id}
                 slideCount={carousel.slides.length}
                 isPost={carousel.kind === "post"}
               />
+              <CopyImageButton
+                carouselId={carousel.id}
+                slideIndex={activeSlide}
+                disabled={carousel.slides.length === 0}
+              />
             </div>
 
-            {/* Right panel toggle */}
-            <button
-              onClick={() => { const v = !contentSidebarOpen; setContentSidebarOpen(v); localStorage.setItem("cs-info-open", v ? "1" : "0"); }}
-              className="h-11 w-11 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted border-l border-border transition-colors shrink-0"
-              aria-label={contentSidebarOpen ? t("hideInfo") : t("showInfo")}
-              title={contentSidebarOpen ? t("hideInfo") : t("showInfo")}
-            >
-              {contentSidebarOpen
-                ? <PanelRightClose className="h-4 w-4" />
-                : <PanelRightOpen className="h-4 w-4" />}
-            </button>
+            {/* Right panel toggle — Caption & Hashtags don't apply to a template draft (no
+                account/publishing context), so there's nothing for this to open there. */}
+            {!isTemplateDraft && (
+              <button
+                onClick={() => { const v = !contentSidebarOpen; setContentSidebarOpen(v); localStorage.setItem("cs-info-open", v ? "1" : "0"); }}
+                className="h-11 w-11 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted border-l border-border transition-colors shrink-0"
+                aria-label={contentSidebarOpen ? t("hideInfo") : t("showInfo")}
+                title={contentSidebarOpen ? t("hideInfo") : t("showInfo")}
+              >
+                {contentSidebarOpen
+                  ? <PanelRightClose className="h-4 w-4" />
+                  : <PanelRightOpen className="h-4 w-4" />}
+              </button>
+            )}
           </div>
 
           {/* Ratio change banner */}
@@ -659,7 +835,19 @@ export default function CarouselEditorPage({ params }: PageProps) {
           />
         </div>
 
-        {contentSidebarOpen && (
+        {(contentSidebarOpen || showStylePanel) && (
+          <div
+            className="fixed top-14 bottom-0 left-0 right-0 z-30 bg-black/50 tb:hidden"
+            onClick={() => {
+              setContentSidebarOpen(false);
+              localStorage.setItem("cs-info-open", "0");
+              setShowStylePanel(false);
+              localStorage.setItem("cs-style-open", "0");
+            }}
+          />
+        )}
+
+        {contentSidebarOpen && !isTemplateDraft && (
           <ContentSidebar
             carouselId={id}
             caption={carousel.caption}
@@ -667,6 +855,7 @@ export default function CarouselEditorPage({ params }: PageProps) {
             networkId={carousel.networkId}
             isPost={carousel.kind === "post"}
             onRefresh={fetchCarousel}
+            onClose={() => { setContentSidebarOpen(false); localStorage.setItem("cs-info-open", "0"); }}
           />
         )}
 

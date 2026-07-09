@@ -319,6 +319,7 @@ Before submitting any slide HTML, verify that NONE of the following exist. If yo
 | "Lorem ipsum", "dolor sit amet", or any placeholder text in slide content | Critical failure — user sees broken placeholder instead of their content | Rewrite entirely with real content from the user's brief. No exceptions. |
 | \`margin-top:auto\` on the slide-extra / extras wrapper | Creates a large blank void in the middle of the slide between the headline and the list/CTA | Use \`justify-content:center\` + \`gap:32px\` on the parent flex container — the entire content block is centered as a unit with no blank gap |
 | \`justify-content:space-between\` on the content wrapper div | Pushes first child to top and last child to bottom, creating a large empty strip in the center | Replace with \`justify-content:center\` + \`gap:32px\` — NEVER use space-between on the content wrapper |
+| Two or more \`slide-title\` or \`slide-body\` elements on one slide (e.g. a repeated "card" of title+body pairs) | Both are singular per-slide roles — exactly one slide-title (eyebrow) and exactly one slide-body (main phrase) | For repeated label+text pairs use \`slide-grid\` → \`slide-row\` → \`slide-col\` (or \`slide-list\` → \`slide-list-item\`) inside \`slide-extra\` instead |
 
 ---
 
