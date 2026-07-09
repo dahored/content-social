@@ -16,6 +16,9 @@ services:
       NODE_ENV: development
       PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
 
-    command: ["node_modules/.bin/next", "dev", "-p", "3000"]
+    # Runs plain HTTP by default. If ./certs/cert.pem + key.pem exist (see `npm run gen-cert`),
+    # switches to HTTPS automatically — needed for navigator.clipboard when testing from
+    # another device on the LAN, since browsers only treat plain HTTP as secure on localhost.
+    command: ["sh", "docker/dev-start.sh"]
     # restart: unless-stopped
     restart: no

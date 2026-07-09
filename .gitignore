@@ -23,6 +23,7 @@
 # misc
 .DS_Store
 *.pem
+/certs/
 
 # app data (user-generated)
 /data/
