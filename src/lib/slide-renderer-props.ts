@@ -132,6 +132,7 @@ export function computeSlideRendererProps(
   const sFontOv    = slideFontsForTheme(slide.styleOverride, slideTheme);
   const activeHeading = sFontOv?.heading ?? carouselOverride?.fonts?.heading ?? brandFonts.heading;
   const activeBody    = sFontOv?.body    ?? carouselOverride?.fonts?.body    ?? brandFonts.body;
+  const activeExtra   = sFontOv?.extra   ?? carouselOverride?.fonts?.extra   ?? brandFonts.extra;
   const activeHeadingWeight = sFontOv?.headingWeight ?? carouselOverride?.fonts?.headingWeight ?? brandFonts.headingWeight;
   const activeHeadingItalic = sFontOv?.headingItalic ?? carouselOverride?.fonts?.headingItalic ?? brandFonts.headingItalic;
   const activeBodyWeight    = sFontOv?.bodyWeight    ?? carouselOverride?.fonts?.bodyWeight    ?? brandFonts.bodyWeight;
@@ -152,6 +153,7 @@ export function computeSlideRendererProps(
     fontSubstitution: {
       heading: { from: htmlAuthFonts.heading, to: activeHeading, weight: activeHeadingWeight, italic: activeHeadingItalic },
       body:    { from: htmlAuthFonts.body,    to: activeBody,    weight: activeBodyWeight,    italic: activeBodyItalic    },
+      extra:   { from: htmlAuthFonts.extra ?? htmlAuthFonts.body, to: activeExtra ?? activeBody },
       extraWeight: activeExtraWeight,
       extraItalic: activeExtraItalic,
     },

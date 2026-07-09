@@ -27,6 +27,8 @@ export interface ColorSubstitution {
 export interface FontSubstitution {
   heading?: { from: string; to: string; weight?: string; italic?: boolean };
   body?: { from: string; to: string; weight?: string; italic?: boolean };
+  /** Font for slide-cta/slide-row/slide-col/slide-list-item. */
+  extra?: { from: string; to: string };
   extraWeight?: string;
   extraItalic?: boolean;
 }
@@ -342,7 +344,7 @@ export function wrapSlideHtml(
   // This takes priority over string-replaced inline styles when both heading and body share the same source font.
   const headingTarget = options?.fontSubstitution?.heading?.to ?? options?.fontRoles?.heading;
   const bodyTarget    = options?.fontSubstitution?.body?.to    ?? options?.fontRoles?.body;
-  const extraTarget   = options?.fontRoles?.extra;
+  const extraTarget   = options?.fontSubstitution?.extra?.to   ?? options?.fontRoles?.extra;
   const sub = options?.colorSubstitution;
   // effectivePalette takes priority; falls back to colorSubstitution.to so callers that only set
   // colorSubstitution continue to work without changes.
